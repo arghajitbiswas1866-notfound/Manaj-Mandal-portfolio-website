@@ -1,0 +1,30 @@
+.about-container { width: min(1240px, 92%); margin: 0 auto; }
+.about-hero { padding: 88px 0 72px; border-bottom: 2px solid var(--ink); }
+.about-eyebrow { margin: 0 0 22px; font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+.about-eyebrow a:hover { text-decoration: underline; }
+.about-hero h1 { margin: 0 0 26px; font: 900 clamp(60px, 11vw, 160px)/.9 var(--serif); letter-spacing: -.04em; }
+.about-hero h1 em { font-weight: 500; color: var(--accent); }
+.about-lede { max-width: 620px; margin: 0; font-size: 20px; line-height: 1.6; color: var(--ink-2); }
+.about-section { padding: 96px 0; }
+.about-intro-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 72px; }
+.about-intro-grid h2, .about-h2 { margin: 0; font: 900 clamp(32px, 4vw, 54px)/1.05 var(--serif); letter-spacing: -.025em; }
+.about-intro-text p { margin: 0 0 20px; font-size: 18px; line-height: 1.75; color: var(--ink-2); }
+.about-dark { background: var(--night); color: #f3ede2; }
+.vision-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; }
+.vision-grid span { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #f59e6b; }
+.vision-grid p { margin: 16px 0 0; font: 500 clamp(22px, 2.4vw, 30px)/1.35 var(--serif); letter-spacing: -.01em; }
+.objectives { list-style: none; margin: 48px 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.objectives li { display: grid; grid-template-columns: 90px 1fr 1.2fr; gap: 28px; align-items: baseline; padding: 30px 0; border-bottom: 1px solid var(--line); }
+.obj-n { font: 500 italic 40px var(--serif); color: var(--accent); }
+.objectives h3 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
+.objectives p { margin: 0; color: var(--ink-2); line-height: 1.65; }
+.about-cta { background: var(--accent); color: #fff; padding: 88px 0; border-top: 2px solid var(--ink); }
+.about-cta-inner { display: flex; justify-content: space-between; align-items: center; gap: 28px; flex-wrap: wrap; }
+.about-cta h2 { margin: 0; font: 900 clamp(40px, 6vw, 84px)/1 var(--serif); letter-spacing: -.035em; }
+.about-cta-button { padding: 18px 32px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; transition: transform .2s; }
+.about-cta-button:hover { transform: translate(-3px, -3px); box-shadow: 3px 3px 0 #fff; }
+@media (max-width: 900px) {
+  .about-intro-grid, .vision-grid { grid-template-columns: 1fr; gap: 36px; }
+  .objectives li { grid-template-columns: 1fr; gap: 8px; }
+  .about-section { padding: 64px 0; }
+}

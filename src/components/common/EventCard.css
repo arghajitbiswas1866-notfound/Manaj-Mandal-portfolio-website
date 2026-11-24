@@ -1,0 +1,120 @@
+
+.event-card {
+  display: flex;
+  gap: 22px;
+  padding: 26px;
+  background: #ffffff;
+  border: 1px solid #e9ede8;
+  border-radius: 8px;
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.event-card:hover {
+  border-color: #c8d5c8;
+  transform: translateY(-3px);
+}
+
+.event-card-date {
+  display: flex;
+  width: 76px;
+  height: 82px;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #edf2eb;
+  border-radius: 6px;
+}
+
+.event-date-day {
+  color: #14181f;
+  font-family: "Playfair Display", serif;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.event-date-month {
+  margin-top: 5px;
+  color: #718174;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.event-card-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.event-card-category {
+  color: #c2410c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.event-card-content h3 {
+  margin: 9px 0;
+  color: #14181f;
+  font-family: "Playfair Display", serif;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.event-card-description {
+  margin: 0 0 12px;
+  color: #6c7771;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.event-card-location {
+  margin: 0 0 15px;
+  color: #6c7771;
+  font-size: 13px;
+}
+
+.event-card-location span {
+  color: #315c48;
+  font-weight: 700;
+}
+
+.event-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #315c48;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.event-card-link span {
+  transition: transform 0.2s ease;
+}
+
+.event-card-link:hover span {
+  transform: translateX(4px);
+}
+
+@media (max-width: 480px) {
+  .event-card {
+    gap: 15px;
+    padding: 18px;
+  }
+
+  .event-card-date {
+    width: 62px;
+    height: 72px;
+  }
+
+  .event-date-day {
+    font-size: 25px;
+  }
+
+  .event-card-content h3 {
+    font-size: 18px;
+  }
+}

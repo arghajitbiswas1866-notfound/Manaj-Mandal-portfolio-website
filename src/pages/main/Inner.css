@@ -1,0 +1,12 @@
+/* Shared look for inner-page heroes */
+.news-hero, .events-hero, .gallery-hero, .resources-hero, .contact-hero, .news-details-hero {
+  background: var(--paper) !important; text-align: left !important;
+  padding: 80px 0 64px !important; border-bottom: 2px solid var(--ink);
+}
+.news-hero h1, .events-hero h1, .gallery-hero h1, .resources-hero h1, .contact-hero h1 {
+  font: 900 clamp(52px, 9vw, 128px)/.92 var(--serif) !important; letter-spacing: -.04em !important; margin: 0 0 22px !important;
+}
+.news-hero h1 span, .events-hero h1 span, .gallery-hero h1 span, .resources-hero h1 span, .contact-hero h1 span { color: var(--accent); font-weight: 500; font-style: italic; }
+.news-hero p, .events-hero p, .gallery-hero p, .resources-hero p, .contact-hero p { margin-left: 0 !important; font-size: 19px !important; }
+[class$="-eyebrow"] { letter-spacing: .16em !important; }
+[class$="-container"] h2, [class$="-heading"] h2 { font-family: var(--serif); font-weight: 900 !important; letter-spacing: -.02em !important; }
