@@ -1,49 +1,9 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import "./Resources.css";
 
-const resources = [
-  {
-    id: 1,
-    title: "Official Association Documents",
-    description:
-      "Official documents and publications of the association.",
-    category: "Documents",
-    fileName: "",
-    fileUrl: "",
-    date: "To be updated",
-  },
-  {
-    id: 2,
-    title: "Important Notices & Circulars",
-    description:
-      "Important notices, circulars and announcements for members.",
-    category: "Notices",
-    fileName: "",
-    fileUrl: "",
-    date: "To be updated",
-  },
-  {
-    id: 3,
-    title: "Membership Forms",
-    description:
-      "Membership-related forms and application documents.",
-    category: "Forms",
-    fileName: "",
-    fileUrl: "",
-    date: "To be updated",
-  },
-  {
-    id: 4,
-    title: "Guidelines & Information",
-    description:
-      "Guidelines and useful information published by the association.",
-    category: "Guidelines",
-    fileName: "",
-    fileUrl: "",
-    date: "To be updated",
-  },
-];
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const categories = [
   "All",
@@ -53,34 +13,135 @@ const categories = [
   "Guidelines",
 ];
 
+function formatDate(dateString) {
+  if (!dateString) return "Date unavailable";
+
+  const date = new Date(dateString);
+
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getFileLabel(fileType, fileName) {
+  const extension = fileName?.split(".").pop()?.toUpperCase();
+
+  if (extension && extension.length <= 5) return extension;
+
+  if (fileType?.includes("pdf")) return "PDF";
+  if (fileType?.includes("word")) return "DOC";
+  if (fileType?.includes("excel")) return "XLS";
+  if (fileType?.includes("powerpoint")) return "PPT";
+
+  return "FILE";
+}
+
 function Resources() {
+  const [resources, setResources] = useState([]);
   const [activeCategory, setActiveCategory] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchResources() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await fetch(`${API_URL}/api/resources/`);
+
+        if (!response.ok) {
+          throw new Error("Unable to load resources. Please try again later.");
+        }
+
+        const data = await response.json();
+
+        if (isMounted) {
+          setResources(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err.message || "Something went wrong while loading resources.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchResources();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const availableCategories = useMemo(() => {
+    const actualCategories = [
+      ...new Set(
+        resources
+          .map((resource) => resource.category?.trim())
+          .filter(Boolean)
+      ),
+    ];
+
+    return [
+      "All",
+      ...actualCategories.filter(
+        (category) =>
+          !categories.some(
+            (preset) => preset.toLowerCase() === category.toLowerCase()
+          )
+      ),
+      ...categories.slice(1).filter((category) =>
+        actualCategories.some(
+          (actual) => actual.toLowerCase() === category.toLowerCase()
+        )
+      ),
+    ];
+  }, [resources]);
 
   const filteredResources = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase();
+
     return resources.filter((resource) => {
       const matchesCategory =
         activeCategory === "All" ||
-        resource.category === activeCategory;
+        resource.category?.toLowerCase() === activeCategory.toLowerCase();
 
       const matchesSearch =
-        resource.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        resource.description.toLowerCase().includes(searchTerm.toLowerCase());
+        (resource.title || "").toLowerCase().includes(search) ||
+        (resource.description || "").toLowerCase().includes(search) ||
+        (resource.category || "").toLowerCase().includes(search) ||
+        (resource.file_name || "").toLowerCase().includes(search);
 
       return matchesCategory && matchesSearch;
     });
-  }, [activeCategory, searchTerm]);
+  }, [resources, activeCategory, searchTerm]);
 
   return (
     <main className="resources-page">
       <section className="resources-hero">
         <div className="resources-container">
           <span className="resources-eyebrow">MEMBER INFORMATION</span>
-          <h1>Documents & <span>Resources</span></h1>
+
+          <h1>
+            Documents & <span>Resources</span>
+          </h1>
+
           <p>
             Access important documents, notices, forms and information
-            published by APGTWA.
+            published by the association.
           </p>
+
           <div className="resources-breadcrumb">
             Home / Resources
           </div>
@@ -104,65 +165,89 @@ function Resources() {
             </span>
           </div>
 
-          <div className="resources-toolbar">
-            <div className="resources-filters">
-              {categories.map((category) => (
-                <button
-                  key={category}
-                  type="button"
-                  className={
-                    activeCategory === category
-                      ? "resources-filter active"
-                      : "resources-filter"
-                  }
-                  onClick={() => setActiveCategory(category)}
-                >
-                  {category}
-                </button>
-              ))}
+          {!loading && !error && resources.length > 0 && (
+            <div className="resources-toolbar">
+              <div className="resources-filters">
+                {availableCategories.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    className={
+                      activeCategory === category
+                        ? "resources-filter active"
+                        : "resources-filter"
+                    }
+                    onClick={() => setActiveCategory(category)}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                type="search"
+                className="resources-search"
+                placeholder="Search resources..."
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                aria-label="Search resources"
+              />
             </div>
+          )}
 
-            <input
-              type="search"
-              className="resources-search"
-              placeholder="Search resources..."
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              aria-label="Search resources"
-            />
-          </div>
+          {loading ? (
+            <div className="resources-empty">
+              <h3>Loading resources...</h3>
+              <p>Please wait while we retrieve published documents.</p>
+            </div>
+          ) : error ? (
+            <div className="resources-empty">
+              <h3>Unable to load resources</h3>
+              <p>{error}</p>
 
-          {filteredResources.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+              >
+                Try again
+              </button>
+            </div>
+          ) : filteredResources.length > 0 ? (
             <div className="resources-grid">
               {filteredResources.map((resource) => (
                 <article className="resource-card" key={resource.id}>
                   <div className="resource-card-icon">
-                    <span>PDF</span>
+                    <span>
+                      {getFileLabel(resource.file_type, resource.file_name)}
+                    </span>
                   </div>
 
                   <div className="resource-card-content">
                     <span className="resource-category">
-                      {resource.category}
+                      {resource.category || "General"}
                     </span>
 
                     <h3>{resource.title}</h3>
-                    <p>{resource.description}</p>
+
+                    <p>
+                      {resource.description || "No description available."}
+                    </p>
 
                     <div className="resource-card-footer">
-                      <span>{resource.date}</span>
+                      <span>{formatDate(resource.created_at)}</span>
 
-                      {resource.fileUrl ? (
+                      {resource.file_url ? (
                         <a
-                          href={resource.fileUrl}
+                          href={resource.file_url}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="resource-download"
                         >
                           Download ↗
                         </a>
                       ) : (
                         <span className="resource-unavailable">
-                          Coming soon
+                          File unavailable
                         </span>
                       )}
                     </div>
@@ -172,27 +257,31 @@ function Resources() {
             </div>
           ) : (
             <div className="resources-empty">
-              <h3>No resources found</h3>
+              <h3>
+                {resources.length === 0
+                  ? "No resources published yet"
+                  : "No resources found"}
+              </h3>
+
               <p>
-                Try another search term or choose a different category.
+                {resources.length === 0
+                  ? "Published association documents will appear here when available."
+                  : "Try another search term or choose a different category."}
               </p>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveCategory("All");
-                  setSearchTerm("");
-                }}
-              >
-                Clear filters
-              </button>
+              {resources.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory("All");
+                    setSearchTerm("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           )}
-
-          <p className="resources-note">
-            Resource entries are temporary placeholders. Only verified
-            association documents should be uploaded and published.
-          </p>
         </div>
       </section>
     </main>

@@ -3,73 +3,156 @@ import { useEffect, useState } from "react";
 import {
   Settings,
   User,
-  Globe,
-  Bell,
   Shield,
   Save,
-  RotateCcw,
   CheckCircle2,
+  Lock,
+  LogOut,
 } from "lucide-react";
+import { supabase } from "../../../lib/supabaseClient";
 import "./Settings.css";
 
-const defaultSettings = {
-  adminName: "Administrator",
-  adminEmail: "admin@apgtwa.org",
-  organizationName: "APGTWA",
-  websiteTitle: "APGTWA Official Website",
-  websiteDescription: "Official website of APGTWA.",
-  emailNotifications: true,
-  eventNotifications: true,
-  newsNotifications: true,
-  maintenanceMode: false,
-};
-
 export default function SettingsPage() {
-  const [settings, setSettings] = useState(defaultSettings);
-  const [saved, setSaved] = useState(false);
+  const [profile, setProfile] = useState({
+    full_name: "",
+    email: "",
+  });
+
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("apgtwa_admin_settings");
-      if (stored) {
-        setSettings({ ...defaultSettings, ...JSON.parse(stored) });
-      }
-    } catch {
-      setSettings(defaultSettings);
-    }
+    fetchProfile();
   }, []);
 
-  const updateSetting = (name, value) => {
-    setSettings((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-    setSaved(false);
-  };
-
-  const handleSave = (event) => {
-    event.preventDefault();
+  const fetchProfile = async () => {
+    setLoading(true);
+    setError("");
 
     try {
-      localStorage.setItem(
-        "apgtwa_admin_settings",
-        JSON.stringify(settings)
-      );
-      setSaved(true);
-    } catch {
-      alert("Unable to save settings in this browser.");
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user) throw new Error("Administrator authentication not found.");
+
+      const { data, error: profileError } = await supabase
+        .from("profiles")
+        .select("full_name, email")
+        .eq("id", user.id)
+        .single();
+
+      if (profileError) throw profileError;
+
+      setProfile({
+        full_name: data.full_name || "",
+        email: user.email || data.email || "",
+      });
+    } catch (err) {
+      setError(err.message || "Unable to load administrator profile.");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleReset = () => {
+  const handleProfileSave = async (event) => {
+    event.preventDefault();
+    setSavingProfile(true);
+    setMessage("");
+    setError("");
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user) throw new Error("Administrator authentication not found.");
+
+      const { error: updateError } = await supabase
+        .from("profiles")
+        .update({
+          full_name: profile.full_name.trim(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", user.id);
+
+      if (updateError) throw updateError;
+
+      setMessage("Administrator profile updated successfully.");
+    } catch (err) {
+      setError(err.message || "Unable to update profile.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setMessage("");
+    setError("");
+
+    if (password.length < 8) {
+      setError("Password must contain at least 8 characters.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setSavingPassword(true);
+
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({
+        password,
+      });
+
+      if (updateError) throw updateError;
+
+      setPassword("");
+      setConfirmPassword("");
+      setMessage("Password changed successfully.");
+    } catch (err) {
+      setError(err.message || "Unable to change password.");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleLogout = async () => {
     const confirmed = window.confirm(
-      "Are you sure you want to reset all settings?"
+      "Are you sure you want to log out?"
     );
 
-    if (confirmed) {
-      setSettings(defaultSettings);
-      localStorage.removeItem("apgtwa_admin_settings");
-      setSaved(false);
+    if (!confirmed) return;
+
+    setLoggingOut(true);
+    setError("");
+
+    try {
+      const { error: logoutError } = await supabase.auth.signOut({
+        scope: "local",
+      });
+
+      if (logoutError) throw logoutError;
+
+      window.location.reload();
+    } catch (err) {
+      setError(err.message || "Unable to log out.");
+      setLoggingOut(false);
     }
   };
 
@@ -79,7 +162,7 @@ export default function SettingsPage() {
         <div>
           <span className="settings-eyebrow">ADMINISTRATION</span>
           <h1>Settings</h1>
-          <p>Manage your admin profile and website preferences.</p>
+          <p>Manage your administrator profile and account security.</p>
         </div>
 
         <div className="settings-heading-icon">
@@ -87,11 +170,24 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <form onSubmit={handleSave}>
+      {error && (
+        <div className="settings-error-message">{error}</div>
+      )}
+
+      {message && (
+        <div className="settings-saved-message">
+          <CheckCircle2 size={16} />
+          {message}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="settings-card">
+          Loading administrator profile...
+        </div>
+      ) : (
         <div className="settings-layout">
           <div className="settings-main">
-
-            {/* Admin Profile */}
             <section className="settings-card">
               <div className="settings-card-heading">
                 <div className="settings-section-icon profile-icon">
@@ -103,233 +199,125 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="settings-form-grid">
-                <div className="settings-field">
-                  <label htmlFor="adminName">Admin Name</label>
-                  <input
-                    id="adminName"
-                    type="text"
-                    value={settings.adminName}
-                    onChange={(e) =>
-                      updateSetting("adminName", e.target.value)
-                    }
-                    placeholder="Enter admin name"
-                  />
+              <form onSubmit={handleProfileSave}>
+                <div className="settings-form-grid">
+                  <div className="settings-field">
+                    <label htmlFor="adminName">Full Name</label>
+                    <input
+                      id="adminName"
+                      type="text"
+                      value={profile.full_name}
+                      onChange={(e) =>
+                        setProfile((prev) => ({
+                          ...prev,
+                          full_name: e.target.value,
+                        }))
+                      }
+                      placeholder="Enter your name"
+                      required
+                    />
+                  </div>
+
+                  <div className="settings-field">
+                    <label htmlFor="adminEmail">Email Address</label>
+                    <input
+                      id="adminEmail"
+                      type="email"
+                      value={profile.email}
+                      readOnly
+                    />
+                    <small>
+                      Your login email is managed through Supabase Auth.
+                    </small>
+                  </div>
                 </div>
 
-                <div className="settings-field">
-                  <label htmlFor="adminEmail">Email Address</label>
-                  <input
-                    id="adminEmail"
-                    type="email"
-                    value={settings.adminEmail}
-                    onChange={(e) =>
-                      updateSetting("adminEmail", e.target.value)
-                    }
-                    placeholder="Enter email address"
-                  />
-                </div>
-              </div>
+                <button
+                  type="submit"
+                  className="settings-save-btn"
+                  disabled={savingProfile}
+                >
+                  <Save size={17} />
+                  {savingProfile ? "Saving..." : "Save Profile"}
+                </button>
+              </form>
             </section>
 
-            {/* Website Settings */}
-            <section className="settings-card">
-              <div className="settings-card-heading">
-                <div className="settings-section-icon website-icon">
-                  <Globe size={20} />
-                </div>
-                <div>
-                  <h2>Website Settings</h2>
-                  <p>Configure your organization's website details.</p>
-                </div>
-              </div>
-
-              <div className="settings-field">
-                <label htmlFor="organizationName">
-                  Organization Name
-                </label>
-                <input
-                  id="organizationName"
-                  type="text"
-                  value={settings.organizationName}
-                  onChange={(e) =>
-                    updateSetting("organizationName", e.target.value)
-                  }
-                  placeholder="Enter organization name"
-                />
-              </div>
-
-              <div className="settings-field">
-                <label htmlFor="websiteTitle">Website Title</label>
-                <input
-                  id="websiteTitle"
-                  type="text"
-                  value={settings.websiteTitle}
-                  onChange={(e) =>
-                    updateSetting("websiteTitle", e.target.value)
-                  }
-                  placeholder="Enter website title"
-                />
-              </div>
-
-              <div className="settings-field">
-                <label htmlFor="websiteDescription">
-                  Website Description
-                </label>
-                <textarea
-                  id="websiteDescription"
-                  rows="4"
-                  value={settings.websiteDescription}
-                  onChange={(e) =>
-                    updateSetting("websiteDescription", e.target.value)
-                  }
-                  placeholder="Write a short website description..."
-                />
-              </div>
-            </section>
-
-            {/* Notifications */}
-            <section className="settings-card">
-              <div className="settings-card-heading">
-                <div className="settings-section-icon notification-icon">
-                  <Bell size={20} />
-                </div>
-                <div>
-                  <h2>Notifications</h2>
-                  <p>Choose which notifications you want to enable.</p>
-                </div>
-              </div>
-
-              <div className="settings-toggle-list">
-                <label className="settings-toggle-row">
-                  <div>
-                    <strong>Email Notifications</strong>
-                    <span>Receive administrative email notifications.</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.emailNotifications}
-                    onChange={(e) =>
-                      updateSetting("emailNotifications", e.target.checked)
-                    }
-                  />
-                  <span className="settings-switch" />
-                </label>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <strong>Event Notifications</strong>
-                    <span>Get updates when events are created or changed.</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.eventNotifications}
-                    onChange={(e) =>
-                      updateSetting("eventNotifications", e.target.checked)
-                    }
-                  />
-                  <span className="settings-switch" />
-                </label>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <strong>News Notifications</strong>
-                    <span>Get updates about news and announcements.</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.newsNotifications}
-                    onChange={(e) =>
-                      updateSetting("newsNotifications", e.target.checked)
-                    }
-                  />
-                  <span className="settings-switch" />
-                </label>
-              </div>
-            </section>
-
-            {/* Security */}
             <section className="settings-card">
               <div className="settings-card-heading">
                 <div className="settings-section-icon security-icon">
                   <Shield size={20} />
                 </div>
                 <div>
-                  <h2>Website Availability</h2>
-                  <p>Manage the website's maintenance preference.</p>
+                  <h2>Account Security</h2>
+                  <p>Change your administrator account password.</p>
                 </div>
               </div>
 
-              <label className="settings-toggle-row maintenance-row">
-                <div>
-                  <strong>Maintenance Mode</strong>
-                  <span>
-                    Enable this preference when the website is undergoing
-                    maintenance.
-                  </span>
+              <form onSubmit={handlePasswordChange}>
+                <div className="settings-field">
+                  <label htmlFor="newPassword">New Password</label>
+                  <input
+                    id="newPassword"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter new password"
+                    minLength={8}
+                    required
+                  />
                 </div>
-                <input
-                  type="checkbox"
-                  checked={settings.maintenanceMode}
-                  onChange={(e) =>
-                    updateSetting("maintenanceMode", e.target.checked)
-                  }
-                />
-                <span className="settings-switch" />
-              </label>
 
-              <p className="settings-note">
-                This is currently a saved admin preference only. It will not
-                hide the public website until backend functionality is added.
-              </p>
+                <div className="settings-field">
+                  <label htmlFor="confirmPassword">
+                    Confirm New Password
+                  </label>
+                  <input
+                    id="confirmPassword"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    minLength={8}
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="settings-save-btn"
+                  disabled={savingPassword}
+                >
+                  <Lock size={17} />
+                  {savingPassword ? "Updating..." : "Change Password"}
+                </button>
+              </form>
             </section>
-          </div>
 
-          {/* Side Panel */}
-          <aside className="settings-sidebar">
-            <div className="settings-save-card">
-              <div className="settings-save-icon">
-                <Save size={22} />
+            <section className="settings-card">
+              <div className="settings-card-heading">
+                <div className="settings-section-icon security-icon">
+                  <LogOut size={20} />
+                </div>
+                <div>
+                  <h2>Sign Out</h2>
+                  <p>Securely end your administrator session.</p>
+                </div>
               </div>
-              <h3>Save Changes</h3>
-              <p>
-                Save your updated preferences to keep them available in this
-                browser.
-              </p>
-
-              <button type="submit" className="settings-save-btn">
-                <Save size={17} />
-                Save Settings
-              </button>
 
               <button
                 type="button"
                 className="settings-reset-btn"
-                onClick={handleReset}
+                onClick={handleLogout}
+                disabled={loggingOut}
               >
-                <RotateCcw size={16} />
-                Reset Settings
+                <LogOut size={17} />
+                {loggingOut ? "Signing Out..." : "Log Out"}
               </button>
-
-              {saved && (
-                <div className="settings-saved-message">
-                  <CheckCircle2 size={16} />
-                  Settings saved successfully
-                </div>
-              )}
-            </div>
-
-            <div className="settings-info-card">
-              <Shield size={21} />
-              <h3>Account Security</h3>
-              <p>
-                Your admin account and authentication should be protected
-                through a secure backend before the website goes live.
-              </p>
-            </div>
-          </aside>
+            </section>
+          </div>
         </div>
-      </form>
+      )}
     </div>
   );
 }

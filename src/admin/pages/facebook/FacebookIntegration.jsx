@@ -1,60 +1,59 @@
 
+import {
+  Share2,
+  Newspaper,
+  CalendarDays,
+  Images,
+  RefreshCw,
+  Settings,
+  Link2,
+  History,
+  Send,
+  CircleAlert,
+  Clock3,
+  ShieldCheck,
+} from "lucide-react";
+
 import "./FacebookIntegration.css";
 
-const syncItems = [
+const syncSections = [
   {
     title: "News & Updates",
-    description: "Synchronise published website news with Facebook.",
-    icon: "N",
-    status: "Enabled",
+    description: "Synchronise published website news with your Facebook Page.",
+    icon: Newspaper,
   },
   {
     title: "Events",
-    description: "Share upcoming events and important announcements.",
-    icon: "E",
-    status: "Enabled",
+    description: "Share published events and important announcements.",
+    icon: CalendarDays,
   },
   {
     title: "Gallery",
-    description: "Share selected website gallery images on Facebook.",
-    icon: "G",
-    status: "Disabled",
+    description: "Share selected published gallery images on Facebook.",
+    icon: Images,
   },
 ];
 
-const syncHistory = [
+const contentMappings = [
   {
-    title: "News synchronisation",
-    detail: "3 articles processed",
-    date: "Demo record",
-    status: "Successful",
+    source: "News Title",
+    destination: "Facebook Post Message",
   },
   {
-    title: "Events synchronisation",
-    detail: "2 events processed",
-    date: "Demo record",
-    status: "Successful",
+    source: "News Description",
+    destination: "Post Description",
   },
   {
-    title: "Gallery synchronisation",
-    detail: "Synchronisation not enabled",
-    date: "Demo record",
-    status: "Pending",
-  },
-];
-
-const publishingQueue = [
-  {
-    title: "Annual General Meeting Announcement",
-    category: "News",
-    date: "Awaiting scheduling",
-    status: "Pending review",
+    source: "Cover Image",
+    destination: "Post Image",
   },
   {
-    title: "Upcoming Association Event",
-    category: "Events",
-    date: "Awaiting scheduling",
-    status: "Scheduled",
+    source: "Published Content URL",
+    destination: "Website Link",
+  },
+  {
+    source: "Event Date and Venue",
+    destination: "Post Details",
   },
 ];
 
@@ -70,28 +69,60 @@ function SectionHeader({ title, description, action }) {
   );
 }
 
+function EmptyState({ icon: Icon, title, description }) {
+  return (
+    <div className="fb-empty-state">
+      <span className="fb-empty-icon">
+        <Icon size={23} />
+      </span>
+
+      <h3>{title}</h3>
+      <p>{description}</p>
+    </div>
+  );
+}
+
 function FacebookIntegration() {
   return (
-    <div className="facebook-page">
-      <div className="fb-page-heading">
+    <main className="facebook-page">
+
+      {/* PAGE HEADING */}
+
+      <header className="fb-page-heading">
         <div>
           <span className="fb-eyebrow">INTEGRATIONS</span>
+
           <h1>Facebook Integration</h1>
-          <p>Manage your website's connection and content synchronisation with Facebook.</p>
+
+          <p>
+            Manage the connection between the Manaj Mandal website
+            and its official Facebook Page.
+          </p>
         </div>
 
-        <span className="fb-preview-badge">Frontend Preview</span>
-      </div>
+        <div className="fb-heading-icon">
+          <Share2 size={25} />
+        </div>
+      </header>
 
       {/* CONNECTION OVERVIEW */}
+
       <section className="fb-connection-card">
         <div className="fb-connection-main">
-          <div className="fb-brand-icon">f</div>
+          <div className="fb-brand-icon">
+            <Share2 size={29} />
+          </div>
 
           <div className="fb-connection-info">
-            <span className="fb-small-label">FACEBOOK PAGE</span>
-            <h2>APGTWA Official Page</h2>
-            <p>Facebook Page connection has not been configured yet.</p>
+            <span className="fb-small-label">
+              FACEBOOK PAGE CONNECTION
+            </span>
+
+            <h2>Facebook Page</h2>
+
+            <p>
+              No Facebook Page has been connected to Manaj Mandal yet.
+            </p>
           </div>
         </div>
 
@@ -100,206 +131,271 @@ function FacebookIntegration() {
             <span />
             Not Connected
           </span>
-          <button className="fb-primary-button" disabled>
+
+          <button
+            type="button"
+            className="fb-primary-button"
+            disabled
+            title="Facebook backend integration is not configured yet"
+          >
+            <Link2 size={16} />
             Connect Facebook
           </button>
-          <small>Connection will be enabled during backend integration.</small>
+
+          <small>
+            Available after Meta API configuration.
+          </small>
         </div>
       </section>
 
-      {/* OVERVIEW STATS */}
-      <div className="fb-overview-grid">
+      {/* OVERVIEW */}
+
+      <section className="fb-overview-grid">
+
         <div className="fb-overview-card">
-          <span className="fb-overview-icon">↗</span>
-          <span className="fb-overview-value">00</span>
-          <span className="fb-overview-title">Posts Published</span>
-          <small>Demo statistics</small>
+          <span className="fb-overview-icon">
+            <Send size={19} />
+          </span>
+
+          <span className="fb-overview-value">—</span>
+
+          <span className="fb-overview-title">
+            Posts Published
+          </span>
+
+          <small>Awaiting connection</small>
         </div>
 
         <div className="fb-overview-card">
-          <span className="fb-overview-icon">⟳</span>
-          <span className="fb-overview-value">00</span>
-          <span className="fb-overview-title">Successful Syncs</span>
-          <small>Demo statistics</small>
+          <span className="fb-overview-icon">
+            <RefreshCw size={19} />
+          </span>
+
+          <span className="fb-overview-value">—</span>
+
+          <span className="fb-overview-title">
+            Successful Syncs
+          </span>
+
+          <small>Awaiting connection</small>
         </div>
 
         <div className="fb-overview-card">
-          <span className="fb-overview-icon">◷</span>
-          <span className="fb-overview-value">02</span>
-          <span className="fb-overview-title">Queue Items</span>
-          <small>Demo statistics</small>
+          <span className="fb-overview-icon">
+            <Clock3 size={19} />
+          </span>
+
+          <span className="fb-overview-value">—</span>
+
+          <span className="fb-overview-title">
+            Queue Items
+          </span>
+
+          <small>No queue data available</small>
         </div>
 
         <div className="fb-overview-card">
-          <span className="fb-overview-icon">!</span>
-          <span className="fb-overview-value">00</span>
-          <span className="fb-overview-title">Sync Errors</span>
-          <small>Demo statistics</small>
+          <span className="fb-overview-icon">
+            <CircleAlert size={19} />
+          </span>
+
+          <span className="fb-overview-value">—</span>
+
+          <span className="fb-overview-title">
+            Sync Errors
+          </span>
+
+          <small>No sync data available</small>
         </div>
-      </div>
+
+      </section>
+
+      {/* PAGE CONNECTION SETTINGS */}
+
+      <section className="fb-panel">
+        <SectionHeader
+          title="Facebook Page Settings"
+          description="Manage the Facebook Page associated with this website."
+        />
+
+        <div className="fb-settings-empty">
+          <Settings size={21} />
+
+          <div>
+            <h3>Page connection not configured</h3>
+
+            <p>
+              Page selection, connection permissions and account details
+              will become available after Meta authentication is integrated.
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* CONTENT SYNCHRONISATION */}
+
       <section className="fb-panel">
         <SectionHeader
           title="Content Synchronisation"
-          description="Choose which website content types can be synchronised with Facebook."
+          description="Choose which website content types will be eligible for Facebook synchronisation."
         />
 
         <div className="fb-sync-list">
-          {syncItems.map((item) => (
-            <div className="fb-sync-item" key={item.title}>
-              <div className="fb-sync-icon">{item.icon}</div>
+          {syncSections.map((item) => {
+            const Icon = item.icon;
 
-              <div className="fb-sync-description">
-                <h3>{item.title}</h3>
-                <p>{item.description}</p>
-              </div>
-
-              <span
-                className={`fb-sync-status ${
-                  item.status === "Enabled" ? "enabled" : "disabled"
-                }`}
+            return (
+              <div
+                className="fb-sync-item"
+                key={item.title}
               >
-                {item.status}
-              </span>
+                <div className="fb-sync-icon">
+                  <Icon size={20} />
+                </div>
 
-              <button className="fb-outline-button" disabled>
-                Configure
-              </button>
-            </div>
-          ))}
+                <div className="fb-sync-description">
+                  <h3>{item.title}</h3>
+                  <p>{item.description}</p>
+                </div>
+
+                <span className="fb-sync-status disabled">
+                  Not Configured
+                </span>
+
+                <button
+                  type="button"
+                  className="fb-outline-button"
+                  disabled
+                >
+                  Configure
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         <p className="fb-note">
-          Synchronisation controls will become functional after backend integration.
+          Synchronisation settings will be saved through the backend
+          after Facebook integration is implemented.
         </p>
       </section>
 
       {/* CONTENT MAPPING */}
+
       <section className="fb-panel">
         <SectionHeader
           title="Content Mapping"
-          description="Define how website content fields will be represented in Facebook posts."
+          description="Define how website content fields will appear in Facebook posts."
         />
 
         <div className="fb-mapping-table">
           <div className="fb-mapping-row fb-mapping-head">
             <span>Website Content</span>
             <span>Facebook Post Field</span>
-            <span>Mapping Status</span>
+            <span>Configuration</span>
           </div>
 
-          <div className="fb-mapping-row">
-            <span>News Title</span>
-            <span>Post Message</span>
-            <span className="mapping-pending">Not configured</span>
-          </div>
+          {contentMappings.map((mapping) => (
+            <div
+              className="fb-mapping-row"
+              key={mapping.source}
+            >
+              <span>{mapping.source}</span>
+              <span>{mapping.destination}</span>
 
-          <div className="fb-mapping-row">
-            <span>News Description</span>
-            <span>Post Description</span>
-            <span className="mapping-pending">Not configured</span>
-          </div>
-
-          <div className="fb-mapping-row">
-            <span>Featured Image</span>
-            <span>Post Image</span>
-            <span className="mapping-pending">Not configured</span>
-          </div>
-
-          <div className="fb-mapping-row">
-            <span>Content URL</span>
-            <span>Website Link</span>
-            <span className="mapping-pending">Not configured</span>
-          </div>
+              <span className="mapping-pending">
+                Awaiting Setup
+              </span>
+            </div>
+          ))}
         </div>
 
         <div className="fb-panel-footer">
-          <button className="fb-outline-button" disabled>
+          <button
+            type="button"
+            className="fb-outline-button"
+            disabled
+          >
             Edit Content Mapping
           </button>
         </div>
       </section>
 
       {/* PUBLISHING QUEUE */}
+
       <section className="fb-panel">
         <SectionHeader
           title="Publishing Queue"
-          description="Review website content prepared for Facebook publishing."
+          description="Review and manage website content prepared for Facebook publishing."
           action={
-            <button className="fb-outline-button" disabled>
-              + Add to Queue
+            <button
+              type="button"
+              className="fb-outline-button"
+              disabled
+            >
+              <Send size={15} />
+              Add to Queue
             </button>
           }
         />
 
-        <div className="fb-queue-list">
-          {publishingQueue.map((item) => (
-            <div className="fb-queue-item" key={item.title}>
-              <div className="fb-queue-content">
-                <span className="fb-queue-category">{item.category}</span>
-                <h3>{item.title}</h3>
-                <p>{item.date}</p>
-              </div>
-
-              <span
-                className={`fb-queue-status ${
-                  item.status === "Scheduled" ? "scheduled" : "pending"
-                }`}
-              >
-                {item.status}
-              </span>
-
-              <button className="fb-text-button" disabled>
-                Manage
-              </button>
-            </div>
-          ))}
-        </div>
+        <EmptyState
+          icon={Send}
+          title="No publishing items"
+          description="Content approved for Facebook publishing will appear here once the publishing queue is connected."
+        />
       </section>
 
-      {/* SYNC HISTORY */}
+      {/* SYNCHRONISATION HISTORY */}
+
       <section className="fb-panel">
         <SectionHeader
           title="Synchronisation History"
           description="Review previous synchronisation attempts and their results."
           action={
-            <button className="fb-outline-button" disabled>
+            <button
+              type="button"
+              className="fb-outline-button"
+              disabled
+            >
+              <History size={15} />
               View All Logs
             </button>
           }
         />
 
-        <div className="fb-history-list">
-          {syncHistory.map((item) => (
-            <div className="fb-history-item" key={item.title}>
-              <div className="fb-history-indicator">
-                {item.status === "Successful" ? "✓" : "•"}
-              </div>
-
-              <div className="fb-history-info">
-                <h3>{item.title}</h3>
-                <p>{item.detail}</p>
-              </div>
-
-              <span className="fb-history-date">{item.date}</span>
-
-              <span
-                className={`fb-history-status ${
-                  item.status === "Successful" ? "success" : "pending"
-                }`}
-              >
-                {item.status}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <p className="fb-note">
-          All displayed records are placeholders for frontend development.
-        </p>
+        <EmptyState
+          icon={History}
+          title="No synchronisation history"
+          description="Actual synchronisation logs, timestamps and results will appear here after the backend integration is active."
+        />
       </section>
-    </div>
+
+      {/* INTEGRATION STATUS */}
+
+      <section className="fb-integration-note">
+        <ShieldCheck size={21} />
+
+        <div>
+          <h3>Backend integration pending</h3>
+
+          <p>
+            This page provides the frontend structure for Facebook
+            integration. Facebook authentication, Page permissions,
+            publishing, synchronisation and activity logging still
+            need to be connected to the Meta API and backend.
+          </p>
+        </div>
+      </section>
+
+      {/* FOOTER */}
+
+      <footer className="fb-footer">
+        <span>Manaj Mandal Administration</span>
+        <span>Facebook Integration</span>
+      </footer>
+
+    </main>
   );
 }
 

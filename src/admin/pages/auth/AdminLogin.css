@@ -264,3 +264,25 @@
     font-size: 29px;
   }
 }
+
+
+.login-error {
+  padding: 12px 14px;
+  margin: 14px 0;
+  background: #fff1f0;
+  border: 1px solid #ffccc7;
+  border-radius: 6px;
+  color: #cf1322;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-login-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.login-options > span {
+  font-size: 13px;
+  color: #777;
+}

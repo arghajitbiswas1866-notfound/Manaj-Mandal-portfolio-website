@@ -1,66 +1,100 @@
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import "./NewsDetails.css";
 
-// Temporary sample data.
-// Later, this will come from Supabase.
-const newsArticles = [
-  {
-    id: "1",
-    category: "Announcements",
-    title: "Important Association Announcements",
-    date: "To be updated",
-    author: "APGTWA",
-    image: "",
-    content: [
-      "Important announcements and official updates from APGTWA will be published on this page.",
-      "Members will be able to access relevant information, notices and updates through this section.",
-      "Please check this page regularly for verified information shared by the association.",
-    ],
-  },
-  {
-    id: "2",
-    category: "Activities",
-    title: "Association Activities and Initiatives",
-    date: "To be updated",
-    author: "APGTWA",
-    image: "",
-    content: [
-      "This article section will provide information about activities and initiatives undertaken by APGTWA.",
-      "Updates will be added here after they are officially confirmed by the association.",
-    ],
-  },
-  {
-    id: "3",
-    category: "Notices",
-    title: "Official Notices and Updates",
-    date: "To be updated",
-    author: "APGTWA",
-    image: "",
-    content: [
-      "Official notices and important information for members will be available here.",
-      "Members should refer to the published notice for accurate details and instructions.",
-    ],
-  },
-];
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+function formatDate(date) {
+  if (!date) return "Date unavailable";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Date unavailable";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
 
 function NewsDetails() {
   const { id } = useParams();
 
-  const article = newsArticles.find(
-    (item) => item.id === id
-  );
+  const [article, setArticle] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  if (!article) {
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function fetchArticle() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await fetch(`${API_URL}/api/news/`, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Unable to load the article.");
+        }
+
+        const data = await response.json();
+
+        const foundArticle = data.find(
+          (item) =>
+            String(item.id) === String(id) ||
+            item.slug === id
+        );
+
+        setArticle(foundArticle || null);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error("Article fetch error:", err);
+          setError(err.message || "Something went wrong.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchArticle();
+
+    return () => controller.abort();
+  }, [id]);
+
+  if (loading) {
     return (
       <main className="news-details-page">
         <section className="news-details-empty">
-          <h1>Article Not Found</h1>
+          <h1>Loading article...</h1>
+          <p>Please wait.</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (error || !article) {
+    return (
+      <main className="news-details-page">
+        <section className="news-details-empty">
+          <h1>
+            {error ? "Unable to Load Article" : "Article Not Found"}
+          </h1>
+
           <p>
-            The news article you're looking for may have been removed
-            or is currently unavailable.
+            {error ||
+              "This article may have been removed or is no longer available."}
           </p>
+
           <Link to="/news" className="news-back-button">
             Back to News
           </Link>
@@ -68,6 +102,11 @@ function NewsDetails() {
       </main>
     );
   }
+
+  const paragraphs = (article.content || "")
+    .split(/\n+/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
 
   return (
     <main className="news-details-page">
@@ -82,14 +121,17 @@ function NewsDetails() {
           </div>
 
           <span className="news-details-category">
-            {article.category}
+            {article.category || "News"}
           </span>
 
           <h1>{article.title}</h1>
 
           <div className="news-details-meta">
-            <span>By {article.author}</span>
-            <span>{article.date}</span>
+            <span>
+              {formatDate(
+                article.published_at || article.created_at
+              )}
+            </span>
           </div>
         </div>
       </section>
@@ -97,16 +139,23 @@ function NewsDetails() {
       <section className="news-details-content-section">
         <div className="news-details-container">
           <article className="news-article">
-            {article.image && (
+            {article.cover_image_url && (
               <div className="news-article-image">
-                <img src={article.image} alt={article.title} />
+                <img
+                  src={article.cover_image_url}
+                  alt={article.title}
+                />
               </div>
             )}
 
             <div className="news-article-content">
-              {article.content.map((paragraph, index) => (
-                <p key={index}>{paragraph}</p>
-              ))}
+              {paragraphs.length > 0 ? (
+                paragraphs.map((paragraph, index) => (
+                  <p key={index}>{paragraph}</p>
+                ))
+              ) : (
+                <p>No article content is available.</p>
+              )}
             </div>
 
             <div className="news-article-footer">

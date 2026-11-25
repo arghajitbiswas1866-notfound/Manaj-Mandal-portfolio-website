@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ResponsiveContainer,
@@ -19,55 +19,19 @@ import {
   FolderOpen,
   Images,
   ArrowUpRight,
-  Activity,
   TrendingUp,
   LayoutDashboard,
-  Clock3,
+  RefreshCw,
 } from "lucide-react";
+import { supabase } from "../../../lib/supabaseClient";
 import "./Dashboard.css";
 
-const monthlyData = [
-  { month: "Dec", news: 4, events: 2 },
-  { month: "Jan", news: 5, events: 1 },
-  { month: "Feb", news: 3, events: 2 },
-  { month: "Mar", news: 7, events: 3 },
-  { month: "Apr", news: 6, events: 2 },
-  { month: "May", news: 8, events: 4 },
-  { month: "Jun", news: 3, events: 1 },
-  { month: "Jul", news: 5, events: 2 },
-  { month: "Aug", news: 4, events: 1 },
-  { month: "Sep", news: 7, events: 3 },
-  { month: "Oct", news: 6, events: 2 },
-  { month: "Nov", news: 8, events: 4 },
-];
-
-const distributionData = [
-  { name: "News", value: 24, color: "#4F83E8" },
-  { name: "Events", value: 18, color: "#F1C45E" },
-  { name: "Resources", value: 16, color: "#55C6A5" },
-  { name: "Gallery", value: 42, color: "#A18CE8" },
-];
-
-const recentActivity = [
-  {
-    title: "News section",
-    description: "Content management activity",
-    time: "Demo activity",
-    icon: Newspaper,
-  },
-  {
-    title: "Events section",
-    description: "Event management activity",
-    time: "Demo activity",
-    icon: CalendarDays,
-  },
-  {
-    title: "Gallery section",
-    description: "Gallery management activity",
-    time: "Demo activity",
-    icon: Images,
-  },
-];
+const COLORS = {
+  news: "#4F83E8",
+  events: "#F1C45E",
+  resources: "#55C6A5",
+  gallery: "#A18CE8",
+};
 
 const quickActions = [
   {
@@ -96,6 +60,13 @@ const quickActions = [
   },
 ];
 
+const emptyDashboard = {
+  news: [],
+  events: [],
+  resources: [],
+  gallery: [],
+};
+
 function StatCard({ title, value, subtitle, icon: Icon, tone }) {
   return (
     <article className="dashboard-stat-card">
@@ -103,7 +74,7 @@ function StatCard({ title, value, subtitle, icon: Icon, tone }) {
         <span className={`stat-icon ${tone}`}>
           <Icon size={20} strokeWidth={1.8} />
         </span>
-        <span className="stat-card-label">OVERVIEW</span>
+        <span className="stat-card-label">LIVE DATA</span>
       </div>
 
       <div className="stat-value">{value}</div>
@@ -147,33 +118,37 @@ function DistributionTooltip({ active, payload }) {
           className="tooltip-dot"
           style={{ backgroundColor: item.payload.color }}
         />
-        <span>Items</span>
+        <span>Published items</span>
         <strong>{item.value}</strong>
       </div>
     </div>
   );
 }
 
-function PublishingChart() {
+function PublishingChart({ data }) {
   const [period, setPeriod] = useState("6");
 
   const chartData =
-    period === "6" ? monthlyData.slice(-6) : monthlyData;
+    period === "6" ? data.slice(-6) : data;
+
+  const hasData = chartData.some(
+    (item) => item.news + item.events + item.gallery > 0
+  );
 
   return (
     <section className="dashboard-panel publishing-panel">
       <div className="panel-header">
         <div>
           <span className="panel-eyebrow">PERFORMANCE</span>
-          <h2>Publishing Activity</h2>
-          <p>Monthly news and event publishing overview</p>
+          <h2>Monthly Content Activity</h2>
+          <p>Currently published records by creation month</p>
         </div>
 
         <select
           className="chart-filter"
           value={period}
           onChange={(event) => setPeriod(event.target.value)}
-          aria-label="Select publishing chart period"
+          aria-label="Select content activity period"
         >
           <option value="6">Last 6 months</option>
           <option value="12">Last 12 months</option>
@@ -189,78 +164,100 @@ function PublishingChart() {
           <i className="legend-dot events-dot" />
           Events
         </span>
+        <span>
+          <i className="legend-dot gallery-dot" />
+          Gallery
+        </span>
       </div>
 
       <div className="publishing-chart">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={chartData}
-            margin={{ top: 12, right: 12, left: -18, bottom: 0 }}
-          >
-            <CartesianGrid
-              stroke="#edf0f5"
-              strokeDasharray="4 5"
-              vertical={false}
-            />
+        {hasData ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={chartData}
+              margin={{ top: 12, right: 12, left: -18, bottom: 0 }}
+            >
+              <CartesianGrid
+                stroke="#edf0f5"
+                strokeDasharray="4 5"
+                vertical={false}
+              />
 
-            <XAxis
-              dataKey="month"
-              axisLine={false}
-              tickLine={false}
-              tick={{ fill: "#9299A8", fontSize: 11 }}
-              dy={10}
-            />
+              <XAxis
+                dataKey="month"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: "#9299A8", fontSize: 11 }}
+                dy={10}
+              />
 
-            <YAxis
-              allowDecimals={false}
-              axisLine={false}
-              tickLine={false}
-              tick={{ fill: "#9299A8", fontSize: 11 }}
-            />
+              <YAxis
+                allowDecimals={false}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: "#9299A8", fontSize: 11 }}
+              />
 
-            <Tooltip content={<PublishingTooltip />} />
+              <Tooltip content={<PublishingTooltip />} />
 
-            <Line
-              type="monotone"
-              dataKey="news"
-              name="News"
-              stroke="#4F83E8"
-              strokeWidth={2.8}
-              dot={{ r: 3, fill: "#4F83E8", strokeWidth: 0 }}
-              activeDot={{ r: 6, strokeWidth: 0 }}
-            />
+              <Line
+                type="monotone"
+                dataKey="news"
+                name="News"
+                stroke={COLORS.news}
+                strokeWidth={2.8}
+                dot={{ r: 3, fill: COLORS.news, strokeWidth: 0 }}
+              />
 
-            <Line
-              type="monotone"
-              dataKey="events"
-              name="Events"
-              stroke="#A18CE8"
-              strokeWidth={2.8}
-              dot={{ r: 3, fill: "#A18CE8", strokeWidth: 0 }}
-              activeDot={{ r: 6, strokeWidth: 0 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+              <Line
+                type="monotone"
+                dataKey="events"
+                name="Events"
+                stroke={COLORS.events}
+                strokeWidth={2.8}
+                dot={{ r: 3, fill: COLORS.events, strokeWidth: 0 }}
+              />
+
+              <Line
+                type="monotone"
+                dataKey="gallery"
+                name="Gallery"
+                stroke={COLORS.gallery}
+                strokeWidth={2.8}
+                dot={{ r: 3, fill: COLORS.gallery, strokeWidth: 0 }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="dashboard-empty-state">
+            No published content activity is available for this period.
+          </div>
+        )}
       </div>
 
       <p className="chart-footnote">
-        Illustrative figures. Actual publishing records will appear after
-        backend integration.
+        Based on the creation dates of currently published records.
       </p>
     </section>
   );
 }
 
-function ContentDistributionChart() {
-  const [visibleCategories, setVisibleCategories] = useState(
-    distributionData.map((item) => item.name)
-  );
+function ContentDistributionChart({ data }) {
+  const [visibleCategories, setVisibleCategories] = useState([
+    "News",
+    "Events",
+    "Resources",
+    "Gallery",
+  ]);
 
-  const visibleData = distributionData.filter((item) =>
+  const visibleData = data.filter((item) =>
     visibleCategories.includes(item.name)
   );
 
-  const total = visibleData.reduce((sum, item) => sum + item.value, 0);
+  const total = visibleData.reduce(
+    (sum, item) => sum + item.value,
+    0
+  );
 
   const toggleCategory = (category) => {
     setVisibleCategories((current) => {
@@ -279,44 +276,57 @@ function ContentDistributionChart() {
         <div>
           <span className="panel-eyebrow">CONTENT OVERVIEW</span>
           <h2>Content Distribution</h2>
-          <p>Breakdown across website sections</p>
+          <p>Published content across website sections</p>
         </div>
 
-        <span className="panel-tag">By category</span>
+        <span className="panel-tag">Live data</span>
       </div>
 
       <div className="distribution-content">
         <div className="distribution-donut-wrapper">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={visibleData}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                innerRadius="68%"
-                outerRadius="88%"
-                paddingAngle={3}
-                stroke="none"
-              >
-                {visibleData.map((entry) => (
-                  <Cell key={entry.name} fill={entry.color} />
-                ))}
-              </Pie>
+          {total > 0 ? (
+            <>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={visibleData.filter((item) => item.value > 0)}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius="68%"
+                    outerRadius="88%"
+                    paddingAngle={3}
+                    stroke="none"
+                  >
+                    {visibleData
+                      .filter((item) => item.value > 0)
+                      .map((entry) => (
+                        <Cell
+                          key={entry.name}
+                          fill={entry.color}
+                        />
+                      ))}
+                  </Pie>
 
-              <Tooltip content={<DistributionTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
+                  <Tooltip content={<DistributionTooltip />} />
+                </PieChart>
+              </ResponsiveContainer>
 
-          <div className="donut-center">
-            <strong>{total}</strong>
-            <span>Total items</span>
-          </div>
+              <div className="donut-center">
+                <strong>{total}</strong>
+                <span>Total items</span>
+              </div>
+            </>
+          ) : (
+            <div className="dashboard-empty-state">
+              No published content.
+            </div>
+          )}
         </div>
 
         <div className="distribution-legend">
-          {distributionData.map((item) => {
+          {data.map((item) => {
             const isVisible = visibleCategories.includes(item.name);
 
             return (
@@ -334,7 +344,10 @@ function ContentDistributionChart() {
                   style={{ backgroundColor: item.color }}
                 />
 
-                <span className="distribution-name">{item.name}</span>
+                <span className="distribution-name">
+                  {item.name}
+                </span>
+
                 <strong>{item.value}</strong>
               </button>
             );
@@ -343,8 +356,7 @@ function ContentDistributionChart() {
       </div>
 
       <p className="chart-footnote">
-        Select a category to show or hide it in the chart. Figures are
-        illustrative.
+        Select a category to show or hide it in the chart.
       </p>
     </section>
   );
@@ -392,60 +404,183 @@ function QuickActions() {
   );
 }
 
-function RecentActivity() {
-  return (
-    <section className="dashboard-panel recent-activity-panel">
-      <div className="panel-header">
-        <div>
-          <span className="panel-eyebrow">ADMINISTRATION LOG</span>
-          <h2>Recent Activity</h2>
-          <p>Latest administrative activity</p>
-        </div>
-
-        <span className="panel-tag">
-          <Activity size={12} />
-          Preview
-        </span>
-      </div>
-
-      <div className="activity-list">
-        {recentActivity.map((activity) => {
-          const Icon = activity.icon;
-
-          return (
-            <div className="activity-item" key={activity.title}>
-              <span className="activity-icon">
-                <Icon size={17} strokeWidth={1.8} />
-              </span>
-
-              <div className="activity-details">
-                <strong>{activity.title}</strong>
-                <span>{activity.description}</span>
-              </div>
-
-              <span className="activity-time">
-                <Clock3 size={12} />
-                {activity.time}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
-      <p className="chart-footnote">
-        Activity history will be populated from administrator actions after
-        backend integration.
-      </p>
-    </section>
-  );
-}
-
 export default function Dashboard() {
-  const today = new Date().toLocaleDateString("en-IN", {
+  const [records, setRecords] = useState(emptyDashboard);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
+
+  const fetchDashboardData = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const [
+        newsResult,
+        eventsResult,
+        resourcesResult,
+        galleryResult,
+      ] = await Promise.all([
+        supabase.from("news").select("id, status, created_at"),
+        supabase.from("events").select("id, status, created_at, event_date"),
+        supabase.from("resources").select("id, status, created_at"),
+        supabase.from("gallery").select("id, status, created_at"),
+      ]);
+
+      const results = [
+        newsResult,
+        eventsResult,
+        resourcesResult,
+        galleryResult,
+      ];
+
+      const failedResult = results.find((result) => result.error);
+
+      if (failedResult) {
+        throw failedResult.error;
+      }
+
+      setRecords({
+        news: newsResult.data || [],
+        events: eventsResult.data || [],
+        resources: resourcesResult.data || [],
+        gallery: galleryResult.data || [],
+      });
+    } catch (err) {
+      setError(
+        err.message || "Unable to load dashboard information."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const now = new Date();
+
+  const publishedNews = records.news.filter(
+    (item) => item.status === "published"
+  );
+
+  const publishedEvents = records.events.filter(
+    (item) => item.status === "published"
+  );
+
+  const publishedResources = records.resources.filter(
+    (item) => item.status === "published"
+  );
+
+  const publishedGallery = records.gallery.filter(
+    (item) => item.status === "published"
+  );
+
+  const upcomingEvents = publishedEvents.filter((item) => {
+    if (!item.event_date) return false;
+    return new Date(item.event_date) >= now;
+  });
+
+  const distributionData = [
+    {
+      name: "News",
+      value: publishedNews.length,
+      color: COLORS.news,
+    },
+    {
+      name: "Events",
+      value: publishedEvents.length,
+      color: COLORS.events,
+    },
+    {
+      name: "Resources",
+      value: publishedResources.length,
+      color: COLORS.resources,
+    },
+    {
+      name: "Gallery",
+      value: publishedGallery.length,
+      color: COLORS.gallery,
+    },
+  ];
+
+  const monthlyData = useMemo(() => {
+    const months = [];
+
+    for (let offset = 11; offset >= 0; offset--) {
+      const date = new Date(
+        now.getFullYear(),
+        now.getMonth() - offset,
+        1
+      );
+
+      months.push({
+        year: date.getFullYear(),
+        monthIndex: date.getMonth(),
+        month: date.toLocaleDateString("en-IN", {
+          month: "short",
+          year: "2-digit",
+        }),
+        news: 0,
+        events: 0,
+        gallery: 0,
+      });
+    }
+
+    const addRecords = (items, key) => {
+      items.forEach((item) => {
+        if (!item.created_at) return;
+
+        const created = new Date(item.created_at);
+
+        const month = months.find(
+          (entry) =>
+            entry.year === created.getFullYear() &&
+            entry.monthIndex === created.getMonth()
+        );
+
+        if (month) month[key] += 1;
+      });
+    };
+
+    addRecords(publishedNews, "news");
+    addRecords(publishedEvents, "events");
+    addRecords(publishedGallery, "gallery");
+
+    return months;
+  }, [records]);
+
+  const today = now.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "long",
     year: "numeric",
   });
+
+  if (loading) {
+    return (
+      <main className="admin-dashboard">
+        <div className="dashboard-loading">
+          <RefreshCw size={22} className="dashboard-loading-icon" />
+          <p>Loading dashboard data...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="admin-dashboard">
+        <div className="dashboard-error">
+          <h2>Unable to load dashboard</h2>
+          <p>{error}</p>
+          <button type="button" onClick={fetchDashboardData}>
+            <RefreshCw size={16} />
+            Try Again
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="admin-dashboard">
@@ -458,8 +593,8 @@ export default function Dashboard() {
 
           <h1>Dashboard</h1>
           <p>
-            Welcome to the APGTWA website management panel. Here's your
-            content overview.
+            Welcome to the Manaj Mandal website management panel.
+            Here's your content overview.
           </p>
         </div>
 
@@ -472,32 +607,32 @@ export default function Dashboard() {
       <section className="dashboard-stats-grid">
         <StatCard
           title="Published News"
-          value="24"
-          subtitle="Total news articles"
+          value={publishedNews.length}
+          subtitle="Published news articles"
           icon={Newspaper}
           tone="green"
         />
 
         <StatCard
           title="Upcoming Events"
-          value="06"
-          subtitle="Scheduled events"
+          value={upcomingEvents.length}
+          subtitle="Published future events"
           icon={CalendarDays}
           tone="gold"
         />
 
         <StatCard
           title="Resources"
-          value="18"
-          subtitle="Available resources"
+          value={publishedResources.length}
+          subtitle="Published resources"
           icon={FolderOpen}
           tone="sage"
         />
 
         <StatCard
           title="Gallery Images"
-          value="42"
-          subtitle="Total gallery items"
+          value={publishedGallery.length}
+          subtitle="Published gallery images"
           icon={Images}
           tone="slate"
         />
@@ -506,28 +641,27 @@ export default function Dashboard() {
       <section className="dashboard-insight-heading">
         <div>
           <h2>Website Insights</h2>
-          <p>A quick look at your website's content performance.</p>
+          <p>Real content statistics from your database.</p>
         </div>
 
         <span>
           <TrendingUp size={15} />
-          Overview
+          Live overview
         </span>
       </section>
 
       <div className="dashboard-charts-grid">
-        <PublishingChart />
-        <ContentDistributionChart />
+        <PublishingChart data={monthlyData} />
+        <ContentDistributionChart data={distributionData} />
       </div>
 
       <div className="dashboard-bottom-grid">
         <QuickActions />
-        <RecentActivity />
       </div>
 
       <footer className="dashboard-footer">
-        <span>APGTWA Administration Panel</span>
-        <span>Dashboard data is currently illustrative</span>
+        <span>Manaj Mandal Administration Panel</span>
+        <span>Statistics retrieved from Supabase</span>
       </footer>
     </main>
   );

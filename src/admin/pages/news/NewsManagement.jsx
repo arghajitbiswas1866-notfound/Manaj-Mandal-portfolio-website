@@ -1,103 +1,278 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./NewsManagement.css";
 
-const initialNews = [
-  {
-    id: 1,
-    title: "APGTWA Announces Its Latest Association Updates",
-    category: "Association News",
-    date: "24 Nov 2026",
-    status: "Published",
-  },
-  {
-    id: 2,
-    title: "Upcoming Association Meeting and Discussion",
-    category: "Announcements",
-    date: "22 Nov 2026",
-    status: "Scheduled",
-  },
-  {
-    id: 3,
-    title: "Important Update for Members and Stakeholders",
-    category: "General Updates",
-    date: "20 Nov 2026",
-    status: "Draft",
-  },
-  {
-    id: 4,
-    title: "APGTWA Community Development Initiative",
-    category: "Association News",
-    date: "18 Nov 2026",
-    status: "Published",
-  },
-];
+import { supabase } from "../../../lib/supabaseClient";
+import NewsArticleForm from "./NewsArticleForm";
+
+const API_URL = "http://127.0.0.1:8000";
 
 export default function NewsManagement() {
-  const [news, setNews] = useState(initialNews);
+  const [news, setNews] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
 
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [deletingId, setDeletingId] = useState(null);
+  const [showArticleForm, setShowArticleForm] = useState(false);
+  const [savingArticle, setSavingArticle] = useState(false);
+
+  // Holds the article currently being edited.
+  // null means a new article is being created.
+  const [editingArticle, setEditingArticle] = useState(null);
+
+  // Get administrator access token
+  const getAccessToken = async () => {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession();
+
+    if (error || !session?.access_token) {
+      throw new Error(
+        "Your session has expired. Please log in again."
+      );
+    }
+
+    return session.access_token;
+  };
+
+  // Fetch news from FastAPI
+  const fetchNews = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const token = await getAccessToken();
+
+      const response = await fetch(
+        `${API_URL}/api/news/admin`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+
+        throw new Error(
+          result.detail || "Unable to load news articles."
+        );
+      }
+
+      const data = await response.json();
+
+      setNews(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Load news when page opens
+  useEffect(() => {
+    fetchNews();
+  }, []);
+
+  // Create or update an article
+  const handleSaveNews = async (articleData) => {
+    try {
+      setSavingArticle(true);
+      setError("");
+
+      const token = await getAccessToken();
+      const isEditing = Boolean(editingArticle);
+
+      const url = isEditing
+        ? `${API_URL}/api/news/admin/${editingArticle.id}`
+        : `${API_URL}/api/news/admin`;
+
+      const response = await fetch(url, {
+        method: isEditing ? "PATCH" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(articleData),
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+
+        throw new Error(
+          result.detail ||
+            (isEditing
+              ? "Unable to update article."
+              : "Unable to create article.")
+        );
+      }
+
+      // Close the form after a successful save
+      setShowArticleForm(false);
+      setEditingArticle(null);
+
+      // Refresh articles and database statistics
+      await fetchNews();
+    } catch (err) {
+      setError(err.message || "Unable to save article.");
+      throw err;
+    } finally {
+      setSavingArticle(false);
+    }
+  };
+
+  // Search and filter
   const filteredNews = useMemo(() => {
     return news.filter((item) => {
+      const searchTerm = search.toLowerCase();
+
       const matchesSearch =
-        item.title.toLowerCase().includes(search.toLowerCase()) ||
-        item.category.toLowerCase().includes(search.toLowerCase());
+        item.title?.toLowerCase().includes(searchTerm) ||
+        item.category?.toLowerCase().includes(searchTerm);
 
       const matchesFilter =
-        filter === "All" || item.status === filter;
+        filter === "All" ||
+        item.status === filter.toLowerCase();
 
       return matchesSearch && matchesFilter;
     });
   }, [news, search, filter]);
 
+  // Database statistics
   const publishedCount = news.filter(
-    (item) => item.status === "Published"
+    (item) => item.status === "published"
   ).length;
 
   const draftCount = news.filter(
-    (item) => item.status === "Draft"
+    (item) => item.status === "draft"
   ).length;
 
-  const scheduledCount = news.filter(
-    (item) => item.status === "Scheduled"
-  ).length;
+  // Format date
+  const formatDate = (date) => {
+    if (!date) return "Not published";
 
-  const handleDelete = (id) => {
+    return new Date(date).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  // Open form for creating a new article
+  const openCreateForm = () => {
+    setEditingArticle(null);
+    setShowArticleForm(true);
+  };
+
+  // Open form with existing article data
+  const openEditForm = (item) => {
+    setEditingArticle(item);
+    setShowArticleForm(true);
+  };
+
+  // Close article form
+  const closeArticleForm = () => {
+    if (savingArticle) return;
+
+    setShowArticleForm(false);
+    setEditingArticle(null);
+  };
+
+  // Delete article
+  const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this news article?"
     );
 
-    if (confirmed) {
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(id);
+      setError("");
+
+      const token = await getAccessToken();
+
+      const response = await fetch(
+        `${API_URL}/api/news/admin/${id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+
+        throw new Error(
+          result.detail || "Unable to delete this article."
+        );
+      }
+
+      // Remove deleted article from the current list
       setNews((previous) =>
         previous.filter((item) => item.id !== id)
       );
+    } catch (err) {
+      setError(err.message || "Unable to delete article.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
   return (
     <div className="news-management">
+
+      {/* Page Header */}
       <div className="news-page-header">
         <div>
           <span className="admin-breadcrumb">
             Admin Panel / Content Management
           </span>
+
           <h1>News & Updates</h1>
+
           <p>
-            Create, manage and publish APGTWA news and announcements.
+            Create, manage and publish Manaj Mandal news and announcements.
           </p>
         </div>
 
-        <button className="news-add-button" type="button">
+        <button
+          className="news-add-button"
+          type="button"
+          onClick={openCreateForm}
+        >
           <span>＋</span> Add New Article
         </button>
       </div>
 
+      {/* Error Message */}
+      {error && (
+        <div className="news-error-message" role="alert">
+          {error}
+
+          <button
+            type="button"
+            onClick={fetchNews}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Statistics */}
       <div className="news-stats-grid">
+
         <div className="news-stat-card">
           <span>Total Articles</span>
           <h2>{news.length.toString().padStart(2, "0")}</h2>
-          <small>All news articles</small>
+          <small>All database articles</small>
         </div>
 
         <div className="news-stat-card">
@@ -112,42 +287,48 @@ export default function NewsManagement() {
           <small>Unpublished articles</small>
         </div>
 
-        <div className="news-stat-card">
-          <span>Scheduled</span>
-          <h2>{scheduledCount.toString().padStart(2, "0")}</h2>
-          <small>Awaiting publication</small>
-        </div>
       </div>
 
+      {/* Articles Table */}
       <div className="news-content-card">
+
         <div className="news-toolbar">
           <div>
             <h2>All Articles</h2>
-            <p>Manage your website's news and announcements.</p>
+            <p>
+              Manage your website's news and announcements.
+            </p>
           </div>
 
           <div className="news-filters">
+
             <input
               type="search"
               placeholder="Search articles..."
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
             />
 
             <select
               value={filter}
-              onChange={(event) => setFilter(event.target.value)}
+              onChange={(event) =>
+                setFilter(event.target.value)
+              }
             >
               <option value="All">All Status</option>
-              <option value="Published">Published</option>
-              <option value="Draft">Draft</option>
-              <option value="Scheduled">Scheduled</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
             </select>
+
           </div>
         </div>
 
         <div className="news-table-wrapper">
+
           <table className="news-table">
+
             <thead>
               <tr>
                 <th>ARTICLE</th>
@@ -159,24 +340,45 @@ export default function NewsManagement() {
             </thead>
 
             <tbody>
-              {filteredNews.length > 0 ? (
+
+              {loading ? (
+                <tr>
+                  <td
+                    colSpan="5"
+                    className="news-empty-state"
+                  >
+                    Loading news articles...
+                  </td>
+                </tr>
+
+              ) : filteredNews.length > 0 ? (
+
                 filteredNews.map((item) => (
                   <tr key={item.id}>
+
                     <td>
                       <div className="news-article-title">
                         {item.title}
                       </div>
+
                       <span className="news-article-id">
-                        Article #{item.id}
+                        Article #{String(item.id).slice(0, 8)}
                       </span>
                     </td>
 
-                    <td>{item.category}</td>
-                    <td>{item.date}</td>
+                    <td>
+                      {item.category || "Uncategorized"}
+                    </td>
+
+                    <td>
+                      {formatDate(
+                        item.published_at || item.created_at
+                      )}
+                    </td>
 
                     <td>
                       <span
-                        className={`news-status ${item.status.toLowerCase()}`}
+                        className={`news-status ${item.status}`}
                       >
                         {item.status}
                       </span>
@@ -184,36 +386,71 @@ export default function NewsManagement() {
 
                     <td>
                       <div className="news-row-actions">
-                        <button type="button" title="Edit article">
+
+                        {/* Edit Button */}
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(item)}
+                        >
                           Edit
                         </button>
+
+                        {/* Delete Button */}
                         <button
                           type="button"
                           className="news-delete-button"
-                          title="Delete article"
+                          disabled={deletingId === item.id}
                           onClick={() => handleDelete(item.id)}
                         >
-                          Delete
+                          {deletingId === item.id
+                            ? "Deleting..."
+                            : "Delete"}
                         </button>
+
                       </div>
                     </td>
+
                   </tr>
                 ))
+
               ) : (
+
                 <tr>
-                  <td colSpan="5" className="news-empty-state">
-                    No articles found.
+                  <td
+                    colSpan="5"
+                    className="news-empty-state"
+                  >
+                    {news.length === 0
+                      ? "No news articles have been added yet."
+                      : "No articles match your search."}
                   </td>
                 </tr>
+
               )}
+
             </tbody>
+
           </table>
+
         </div>
 
         <div className="news-table-footer">
           Showing {filteredNews.length} of {news.length} articles
         </div>
+
       </div>
+
+      {/* Create / Edit Article Modal */}
+      {showArticleForm && (
+        <NewsArticleForm
+          key={editingArticle?.id || "new-article"}
+          initialData={editingArticle}
+          onClose={closeArticleForm}
+          onSubmit={handleSaveNews}
+          saving={savingArticle}
+        />
+      )}
+
     </div>
   );
 }

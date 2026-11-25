@@ -1,70 +1,119 @@
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import "./Gallery.css";
 
-const galleryItems = [
-  {
-    id: 1,
-    title: "Association Activities",
-    category: "Activities",
-    image: "",
-  },
-  {
-    id: 2,
-    title: "Official Meetings",
-    category: "Meetings",
-    image: "",
-  },
-  {
-    id: 3,
-    title: "Member Programmes",
-    category: "Programmes",
-    image: "",
-  },
-  {
-    id: 4,
-    title: "Community Activities",
-    category: "Activities",
-    image: "",
-  },
-  {
-    id: 5,
-    title: "Association Gatherings",
-    category: "Meetings",
-    image: "",
-  },
-  {
-    id: 6,
-    title: "Special Occasions",
-    category: "Programmes",
-    image: "",
-  },
-];
-
-const categories = ["All", "Activities", "Meetings", "Programmes"];
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 function Gallery() {
+  const [galleryItems, setGalleryItems] = useState([]);
   const [activeCategory, setActiveCategory] = useState("All");
   const [selectedImage, setSelectedImage] = useState(null);
 
-  const filteredImages = galleryItems.filter((item) => {
-    return (
-      activeCategory === "All" ||
-      item.category === activeCategory
-    );
-  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchGallery() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await fetch(`${API_URL}/api/gallery/`);
+
+        if (!response.ok) {
+          throw new Error("Unable to load gallery photographs.");
+        }
+
+        const data = await response.json();
+
+        if (!cancelled) {
+          setGalleryItems(
+            Array.isArray(data)
+              ? data.filter(
+                  (item) =>
+                    item.status === "published" && item.image_url
+                )
+              : []
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.message || "Something went wrong while loading the gallery."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchGallery();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedImage) return;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setSelectedImage(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedImage]);
+
+  const categories = useMemo(() => {
+    const availableCategories = [
+      ...new Set(
+        galleryItems
+          .map((item) => item.category)
+          .filter(Boolean)
+      ),
+    ].sort();
+
+    return ["All", ...availableCategories];
+  }, [galleryItems]);
+
+  const filteredImages = useMemo(() => {
+    return galleryItems.filter((item) => {
+      return (
+        activeCategory === "All" ||
+        item.category === activeCategory
+      );
+    });
+  }, [galleryItems, activeCategory]);
 
   return (
     <main className="gallery-page">
       <section className="gallery-hero">
         <div className="gallery-container">
           <span className="gallery-eyebrow">OUR MEMORIES</span>
-          <h1>Photo <span>Gallery</span></h1>
+
+          <h1>
+            Photo <span>Gallery</span>
+          </h1>
+
           <p>
             A collection of photographs capturing the activities,
-            programmes and moments of APGTWA.
+            programmes and memorable moments of the association.
           </p>
-          <div className="gallery-breadcrumb">Home / Gallery</div>
+
+          <div className="gallery-breadcrumb">
+            Home / Gallery
+          </div>
         </div>
       </section>
 
@@ -72,8 +121,12 @@ function Gallery() {
         <div className="gallery-container">
           <div className="gallery-heading">
             <div>
-              <span className="gallery-eyebrow">PHOTO COLLECTION</span>
+              <span className="gallery-eyebrow">
+                PHOTO COLLECTION
+              </span>
+
               <h2>Moments & Memories</h2>
+
               <p>
                 Explore photographs from the association's activities
                 and programmes.
@@ -81,59 +134,97 @@ function Gallery() {
             </div>
 
             <span className="gallery-count">
-              {filteredImages.length} photos
+              {filteredImages.length}{" "}
+              {filteredImages.length === 1 ? "photo" : "photos"}
             </span>
           </div>
 
-          <div className="gallery-filters">
-            {categories.map((category) => (
+          {!loading && !error && galleryItems.length > 0 && (
+            <div className="gallery-filters">
+              {categories.map((category) => (
+                <button
+                  type="button"
+                  key={category}
+                  className={
+                    activeCategory === category
+                      ? "gallery-filter active"
+                      : "gallery-filter"
+                  }
+                  onClick={() => setActiveCategory(category)}
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="gallery-empty-state">
+              <p>Loading photographs...</p>
+            </div>
+          ) : error ? (
+            <div className="gallery-empty-state">
+              <h3>Unable to load gallery</h3>
+              <p>{error}</p>
+
               <button
                 type="button"
-                key={category}
-                className={
-                  activeCategory === category
-                    ? "gallery-filter active"
-                    : "gallery-filter"
-                }
-                onClick={() => setActiveCategory(category)}
+                className="gallery-filter active"
+                onClick={() => window.location.reload()}
               >
-                {category}
+                Try Again
               </button>
-            ))}
-          </div>
+            </div>
+          ) : filteredImages.length > 0 ? (
+            <div className="gallery-grid">
+              {filteredImages.map((item) => (
+                <button
+                  type="button"
+                  className="gallery-item"
+                  key={item.id}
+                  onClick={() => setSelectedImage(item)}
+                  aria-label={`View ${item.title}`}
+                >
+                  <div className="gallery-image-placeholder">
+                    <img
+                      src={item.image_url}
+                      alt={item.image_alt || item.title}
+                      loading="lazy"
+                    />
+                  </div>
 
-          <div className="gallery-grid">
-            {filteredImages.map((item, index) => (
-              <button
-                type="button"
-                className="gallery-item"
-                key={item.id}
-                onClick={() => setSelectedImage(item)}
-                aria-label={`View ${item.title}`}
-              >
-                <div className="gallery-image-placeholder">
-                  {item.image ? (
-                    <img src={item.image} alt={item.title} />
-                  ) : (
-                    <div className="gallery-placeholder-content">
-                      <span>APGTWA</span>
-                      <small>{item.category}</small>
-                    </div>
-                  )}
-                </div>
+                  <div className="gallery-item-info">
+                    <span>{item.category || "Gallery"}</span>
+                    <h3>{item.title}</h3>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="gallery-empty-state">
+              <h3>
+                {galleryItems.length === 0
+                  ? "No photographs published yet"
+                  : "No photographs in this category"}
+              </h3>
 
-                <div className="gallery-item-info">
-                  <span>{item.category}</span>
-                  <h3>{item.title}</h3>
-                </div>
-              </button>
-            ))}
-          </div>
+              <p>
+                {galleryItems.length === 0
+                  ? "Association photographs will appear here once they are published."
+                  : "Try selecting another category."}
+              </p>
 
-          <p className="gallery-note">
-            These are temporary gallery placeholders. Official photographs
-            will be added after they are provided and approved.
-          </p>
+              {galleryItems.length > 0 && (
+                <button
+                  type="button"
+                  className="gallery-filter active"
+                  onClick={() => setActiveCategory("All")}
+                >
+                  View All Photos
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -156,20 +247,20 @@ function Gallery() {
               ×
             </button>
 
-            {selectedImage.image ? (
-              <img
-                src={selectedImage.image}
-                alt={selectedImage.title}
-              />
-            ) : (
-              <div className="gallery-modal-placeholder">
-                <span>APGTWA</span>
-                <p>Photograph will be added soon.</p>
-              </div>
-            )}
+            <img
+              src={selectedImage.image_url}
+              alt={selectedImage.image_alt || selectedImage.title}
+            />
 
             <h3>{selectedImage.title}</h3>
-            <span>{selectedImage.category}</span>
+
+            {selectedImage.category && (
+              <span>{selectedImage.category}</span>
+            )}
+
+            {selectedImage.description && (
+              <p>{selectedImage.description}</p>
+            )}
           </div>
         </div>
       )}

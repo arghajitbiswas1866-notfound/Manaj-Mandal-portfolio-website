@@ -1,5 +1,12 @@
 
-import { Routes, Route, Navigate } from "react-router-dom";
+import {
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
+
+import { useAuth } from "../context/AuthContext";
 
 // Public website pages
 import Home from "../pages/main/Home";
@@ -15,10 +22,8 @@ import Contact from "../pages/main/Contact";
 import AdminLogin from "../admin/pages/auth/AdminLogin";
 import AdminLayout from "../admin/pages/auth/AdminLayout";
 
-// Admin dashboard
+// Admin pages
 import Dashboard from "../admin/pages/dashboard/Dashboard";
-
-// Admin management pages
 import NewsManagement from "../admin/pages/news/NewsManagement";
 import EventsManagement from "../admin/pages/events/EventsManagement";
 import ResourcesManagement from "../admin/pages/resources/ResourcesManagement";
@@ -26,6 +31,66 @@ import GalleryManagement from "../admin/pages/gallery/GalleryManagement";
 import FacebookIntegration from "../admin/pages/facebook/FacebookIntegration";
 import SettingsPage from "../admin/pages/settings/Settings";
 
+// Loading screen
+function AuthLoading() {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        fontSize: "15px",
+        color: "#555",
+      }}
+    >
+      Verifying administrator access...
+    </div>
+  );
+}
+
+// Protect admin routes
+function ProtectedRoute({ children }) {
+  const { user, profile, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading || (user && !profile)) {
+    return <AuthLoading />;
+  }
+
+  if (!user) {
+    return (
+      <Navigate
+        to="/admin/login"
+        replace
+        state={{ from: location }}
+      />
+    );
+  }
+
+  if (!profile || profile.id !== user.id) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  return children;
+}
+
+// Redirect logged-in administrator away from login
+function AdminLoginRoute() {
+  const { user, profile, loading } = useAuth();
+
+  if (loading || (user && !profile)) {
+    return <AuthLoading />;
+  }
+
+  if (user && profile?.id === user.id) {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
+
+  return <AdminLogin />;
+}
+
+// 404 page
 function NotFound() {
   return (
     <div
@@ -63,11 +128,24 @@ export default function AppRoutes() {
       <Route path="/contact" element={<Contact />} />
 
       {/* Admin Login */}
-      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route
+        path="/admin/login"
+        element={<AdminLoginRoute />}
+      />
 
-      {/* Admin Panel */}
-      <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<Navigate to="dashboard" replace />} />
+      {/* Protected Admin Panel */}
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route
+          index
+          element={<Navigate to="dashboard" replace />}
+        />
 
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="news" element={<NewsManagement />} />

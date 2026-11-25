@@ -19,55 +19,16 @@ import {
   Clock,
   FileUp,
   BookOpen,
-  Eye,
 } from "lucide-react";
 
+import { supabase } from "../../../lib/supabaseClient";
 import "./ResourcesManagement.css";
 
-const STORAGE_KEY = "apgtwa_resources";
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
-const sampleResources = [
-  {
-    id: 1,
-    title: "Association Constitution",
-    description:
-      "Official constitution and rules of the association.",
-    category: "Documents",
-    fileName: "association-constitution.pdf",
-    fileType: "PDF",
-    fileSize: "1.2 MB",
-    fileData: "",
-    status: "Published",
-    createdAt: "2026-11-20",
-  },
-  {
-    id: 2,
-    title: "Membership Application Form",
-    description:
-      "Application form for new association members.",
-    category: "Forms",
-    fileName: "membership-form.pdf",
-    fileType: "PDF",
-    fileSize: "850 KB",
-    fileData: "",
-    status: "Published",
-    createdAt: "2026-11-18",
-  },
-  {
-    id: 3,
-    title: "Annual Meeting Report",
-    description:
-      "Report of the annual general meeting.",
-    category: "Reports",
-    fileName: "annual-meeting-report.pdf",
-    fileType: "PDF",
-    fileSize: "2.4 MB",
-    fileData: "",
-    status: "Draft",
-    createdAt: "2026-11-15",
-  },
-];
+const BUCKET_NAME = "website-resources";
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
 const categories = [
   "Documents",
@@ -78,19 +39,8 @@ const categories = [
   "Other",
 ];
 
-function readResources() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-
-    if (saved) {
-      return JSON.parse(saved);
-    }
-  } catch (error) {
-    console.error("Could not load resources:", error);
-  }
-
-  return sampleResources;
-}
+const allowedExtensions =
+  /\.(pdf|doc|docx|xls|xlsx|ppt|pptx)$/i;
 
 function formatFileSize(bytes) {
   if (!bytes) return "0 KB";
@@ -111,20 +61,15 @@ function getFileType(fileName = "") {
     docx: "DOCX",
     xls: "XLS",
     xlsx: "XLSX",
-    csv: "CSV",
-    png: "PNG",
-    jpg: "JPG",
-    jpeg: "JPEG",
-    webp: "WEBP",
-    zip: "ZIP",
-    rar: "RAR",
+    ppt: "PPT",
+    pptx: "PPTX",
   };
 
   return types[extension] || extension.toUpperCase();
 }
 
 function getFileIcon(fileType) {
-  if (["XLS", "XLSX", "CSV"].includes(fileType)) {
+  if (["XLS", "XLSX"].includes(fileType)) {
     return FileSpreadsheet;
   }
 
@@ -139,32 +84,169 @@ function getFileIcon(fileType) {
   return FileText;
 }
 
-function ResourceEditor({
-  resource,
-  onSave,
-  onCancel,
-}) {
+function createSlug(value = "") {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function mapResource(resource) {
+  return {
+    id: resource.id,
+    title: resource.title || "",
+    slug: resource.slug || "",
+    description: resource.description || "",
+    category: resource.category || "Documents",
+    fileUrl: resource.file_url || "",
+    fileName: resource.file_name || "",
+    fileType:
+      resource.file_type ||
+      getFileType(resource.file_name || ""),
+    fileSize: formatFileSize(
+      Number(resource.file_size || 0)
+    ),
+    fileSizeBytes: Number(resource.file_size || 0),
+    status: resource.status || "draft",
+    createdAt: resource.created_at,
+    updatedAt: resource.updated_at,
+  };
+}
+
+async function getAuthHeaders() {
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!session?.access_token) {
+    throw new Error(
+      "Your administrator session has expired. Please log in again."
+    );
+  }
+
+  return {
+    Authorization: `Bearer ${session.access_token}`,
+    "Content-Type": "application/json",
+  };
+}
+
+async function apiRequest(path, options = {}) {
+  const headers = await getAuthHeaders();
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      ...headers,
+      ...options.headers,
+    },
+  });
+
+  const result = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      result?.detail ||
+        result?.message ||
+        `Request failed (${response.status}).`
+    );
+  }
+
+  return result;
+}
+
+function getStoragePath(fileUrl) {
+  if (!fileUrl) return null;
+
+  try {
+    const url = new URL(fileUrl);
+    const marker = `/object/public/${BUCKET_NAME}/`;
+    const index = url.pathname.indexOf(marker);
+
+    if (index === -1) return null;
+
+    return decodeURIComponent(
+      url.pathname.slice(index + marker.length)
+    );
+  } catch (error) {
+    console.error("Could not determine resource file path:", error);
+    return null;
+  }
+}
+
+async function uploadResourceFile(file) {
+  const safeFileName = file.name
+    .replace(/[^a-zA-Z0-9._-]/g, "_");
+
+  const filePath = `resources/${crypto.randomUUID()}-${safeFileName}`;
+
+  const { error } = await supabase.storage
+    .from(BUCKET_NAME)
+    .upload(filePath, file, {
+      contentType: file.type || "application/octet-stream",
+      upsert: false,
+    });
+
+  if (error) {
+    throw new Error(
+      `File upload failed: ${error.message}`
+    );
+  }
+
+  const { data } = supabase.storage
+    .from(BUCKET_NAME)
+    .getPublicUrl(filePath);
+
+  return {
+    fileUrl: data.publicUrl,
+    filePath,
+  };
+}
+
+async function removeResourceFile(fileUrl) {
+  const filePath = getStoragePath(fileUrl);
+
+  if (!filePath) return;
+
+  const { error } = await supabase.storage
+    .from(BUCKET_NAME)
+    .remove([filePath]);
+
+  if (error) {
+    console.error("Resource file deletion failed:", error);
+  }
+}
+
+// --------------------------------------------------
+// RESOURCE EDITOR
+// --------------------------------------------------
+
+function ResourceEditor({ resource, onSave, onCancel }) {
   const [formData, setFormData] = useState({
     title: resource?.title || "",
     description: resource?.description || "",
     category: resource?.category || "Documents",
-    status: resource?.status || "Draft",
+    status: resource?.status || "draft",
   });
 
   const [selectedFile, setSelectedFile] = useState(
-    resource?.fileData
+    resource?.fileUrl
       ? {
           name: resource.fileName,
-          size: 0,
-          data: resource.fileData,
+          size: resource.fileSizeBytes,
           type: resource.fileType,
           formattedSize: resource.fileSize,
+          existing: true,
         }
       : null
   );
 
   const [error, setError] = useState("");
-
   const [saving, setSaving] = useState(false);
 
   const handleChange = (event) => {
@@ -184,48 +266,40 @@ function ResourceEditor({
     setError("");
 
     if (file.size > MAX_FILE_SIZE) {
-      setError("File size must be less than 5 MB.");
+      setError("File size must not exceed 20 MB.");
       event.target.value = "";
       return;
     }
-
-    const allowedExtensions =
-      /\.(pdf|doc|docx|xls|xlsx|csv|png|jpg|jpeg|webp|zip|rar)$/i;
 
     if (!allowedExtensions.test(file.name)) {
-      setError("This file format is not supported.");
+      setError(
+        "Unsupported file format. Please select PDF, DOC, DOCX, XLS, XLSX, PPT or PPTX."
+      );
       event.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      setSelectedFile({
-        name: file.name,
-        size: file.size,
-        data: reader.result,
-        type: getFileType(file.name),
-        formattedSize: formatFileSize(file.size),
-      });
-    };
-
-    reader.onerror = () => {
-      setError("Unable to read this file. Please try again.");
-    };
-
-    reader.readAsDataURL(file);
+    setSelectedFile({
+      file,
+      name: file.name,
+      size: file.size,
+      type: getFileType(file.name),
+      formattedSize: formatFileSize(file.size),
+      existing: false,
+    });
   };
 
   const removeFile = () => {
     setSelectedFile(null);
 
-    const input = document.getElementById("resource-file-input");
+    const input = document.getElementById(
+      "resource-file-input"
+    );
 
     if (input) input.value = "";
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
 
@@ -241,22 +315,19 @@ function ResourceEditor({
 
     setSaving(true);
 
-    const resourceData = {
-      ...formData,
-      id: resource?.id || Date.now(),
-      title: formData.title.trim(),
-      description: formData.description.trim(),
-      fileName: selectedFile.name,
-      fileType: selectedFile.type,
-      fileSize: selectedFile.formattedSize,
-      fileData: selectedFile.data,
-      createdAt:
-        resource?.createdAt ||
-        new Date().toISOString().slice(0, 10),
-      updatedAt: new Date().toISOString(),
-    };
-
-    onSave(resourceData);
+    try {
+      await onSave({
+        ...formData,
+        title: formData.title.trim(),
+        slug: createSlug(formData.title),
+        description: formData.description.trim(),
+        selectedFile,
+      });
+    } catch (err) {
+      setError(err.message || "Unable to save resource.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const PreviewIcon = getFileIcon(
@@ -292,8 +363,6 @@ function ResourceEditor({
       <form onSubmit={handleSubmit}>
         <div className="resource-editor-grid">
           <div className="resource-editor-main">
-            {/* RESOURCE DETAILS */}
-
             <section className="resource-form-card">
               <div className="resource-form-card-heading">
                 <div className="resource-form-icon">
@@ -352,10 +421,7 @@ function ResourceEditor({
                     onChange={handleChange}
                   >
                     {categories.map((category) => (
-                      <option
-                        key={category}
-                        value={category}
-                      >
+                      <option key={category} value={category}>
                         {category}
                       </option>
                     ))}
@@ -373,16 +439,12 @@ function ResourceEditor({
                     value={formData.status}
                     onChange={handleChange}
                   >
-                    <option value="Draft">Draft</option>
-                    <option value="Published">
-                      Published
-                    </option>
+                    <option value="draft">Draft</option>
+                    <option value="published">Published</option>
                   </select>
                 </div>
               </div>
             </section>
-
-            {/* FILE UPLOAD */}
 
             <section className="resource-form-card">
               <div className="resource-form-card-heading">
@@ -413,7 +475,7 @@ function ResourceEditor({
 
                 <p>
                   Supported formats: PDF, DOC, DOCX, XLS,
-                  XLSX, CSV, images and ZIP
+                  XLSX, PPT and PPTX
                 </p>
 
                 <span className="resource-upload-browse">
@@ -425,12 +487,12 @@ function ResourceEditor({
                 id="resource-file-input"
                 className="resource-hidden-input"
                 type="file"
-                accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.zip,.rar"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
                 onChange={handleFileChange}
               />
 
               <p className="resource-field-hint">
-                Maximum file size: 5 MB
+                Maximum file size: 20 MB
               </p>
 
               {selectedFile && (
@@ -445,6 +507,9 @@ function ResourceEditor({
                     <span>
                       {selectedFile.formattedSize} ·{" "}
                       {selectedFile.type}
+                      {selectedFile.existing
+                        ? " · Existing file"
+                        : " · New file"}
                     </span>
                   </div>
 
@@ -466,13 +531,12 @@ function ResourceEditor({
               )}
             </section>
 
-            {/* FORM ACTIONS */}
-
             <div className="resource-editor-actions">
               <button
                 type="button"
                 className="resource-cancel-button"
                 onClick={onCancel}
+                disabled={saving}
               >
                 Cancel
               </button>
@@ -491,8 +555,6 @@ function ResourceEditor({
               </button>
             </div>
           </div>
-
-          {/* RIGHT SIDEBAR */}
 
           <aside className="resource-editor-sidebar">
             <div className="resource-preview-card">
@@ -546,8 +608,15 @@ function ResourceEditor({
   );
 }
 
+// --------------------------------------------------
+// RESOURCES MANAGEMENT
+// --------------------------------------------------
+
 export default function ResourcesManagement() {
-  const [resources, setResources] = useState(readResources);
+  const [resources, setResources] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
 
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -556,19 +625,29 @@ export default function ResourcesManagement() {
   const [showEditor, setShowEditor] = useState(false);
   const [editingResource, setEditingResource] = useState(null);
 
-  useEffect(() => {
+  const [deletingId, setDeletingId] = useState(null);
+
+  const loadResources = async () => {
+    setLoading(true);
+    setPageError("");
+
     try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(resources)
+      const data = await apiRequest("/api/resources/admin");
+
+      setResources(
+        Array.isArray(data) ? data.map(mapResource) : []
       );
     } catch (error) {
-      console.error("Could not save resources:", error);
-      alert(
-        "Unable to save resources. Your browser storage may be full. Try using a smaller file."
-      );
+      console.error("Resources fetch error:", error);
+      setPageError(error.message);
+    } finally {
+      setLoading(false);
     }
-  }, [resources]);
+  };
+
+  useEffect(() => {
+    loadResources();
+  }, []);
 
   const filteredResources = useMemo(() => {
     return resources.filter((resource) => {
@@ -601,11 +680,11 @@ export default function ResourcesManagement() {
   ]);
 
   const publishedCount = resources.filter(
-    (item) => item.status === "Published"
+    (item) => item.status === "published"
   ).length;
 
   const draftCount = resources.filter(
-    (item) => item.status === "Draft"
+    (item) => item.status === "draft"
   ).length;
 
   const handleAddResource = () => {
@@ -618,51 +697,137 @@ export default function ResourcesManagement() {
     setShowEditor(true);
   };
 
-  const handleSaveResource = (resourceData) => {
-    setResources((previous) => {
-      const exists = previous.some(
-        (item) => item.id === resourceData.id
-      );
+  const handleSaveResource = async (resourceData) => {
+    let uploadedFile = null;
 
-      if (exists) {
-        return previous.map((item) =>
-          item.id === resourceData.id
-            ? resourceData
-            : item
+    let fileUrl = editingResource?.fileUrl || null;
+    let fileName = editingResource?.fileName || null;
+    let fileType = editingResource?.fileType || null;
+    let fileSize = editingResource?.fileSizeBytes || null;
+
+    const selectedFile = resourceData.selectedFile;
+
+    try {
+      // Upload a new file only when one was selected.
+      if (!selectedFile.existing) {
+        uploadedFile = await uploadResourceFile(
+          selectedFile.file
+        );
+
+        fileUrl = uploadedFile.fileUrl;
+        fileName = selectedFile.name;
+        fileType = selectedFile.type;
+        fileSize = selectedFile.size;
+      }
+
+      const payload = {
+        title: resourceData.title,
+        slug: resourceData.slug,
+        description: resourceData.description || null,
+        category: resourceData.category,
+        file_url: fileUrl,
+        file_name: fileName,
+        file_type: fileType,
+        file_size: fileSize,
+        status: resourceData.status,
+      };
+
+      let savedResource;
+
+      if (editingResource) {
+        savedResource = await apiRequest(
+          `/api/resources/admin/${editingResource.id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          }
+        );
+      } else {
+        savedResource = await apiRequest(
+          "/api/resources/admin",
+          {
+            method: "POST",
+            body: JSON.stringify(payload),
+          }
         );
       }
 
-      return [resourceData, ...previous];
-    });
+      // Remove the old file only after the database update succeeds.
+      if (
+        editingResource &&
+        uploadedFile &&
+        editingResource.fileUrl
+      ) {
+        await removeResourceFile(editingResource.fileUrl);
+      }
 
-    setShowEditor(false);
-    setEditingResource(null);
+      setResources((previous) => {
+        const mapped = mapResource(savedResource);
+
+        if (editingResource) {
+          return previous.map((item) =>
+            item.id === mapped.id ? mapped : item
+          );
+        }
+
+        return [mapped, ...previous];
+      });
+
+      setShowEditor(false);
+      setEditingResource(null);
+    } catch (error) {
+      // If saving the database record failed, clean up the newly uploaded file.
+      if (uploadedFile) {
+        await removeResourceFile(uploadedFile.fileUrl);
+      }
+
+      throw error;
+    }
   };
 
-  const handleDeleteResource = (id) => {
+  const handleDeleteResource = async (resource) => {
     const confirmed = window.confirm(
-      "Are you sure you want to delete this resource?"
+      `Are you sure you want to delete "${resource.title}"? This will also delete its uploaded file.`
     );
 
     if (!confirmed) return;
 
-    setResources((previous) =>
-      previous.filter((item) => item.id !== id)
-    );
+    setDeletingId(resource.id);
+    setPageError("");
+
+    try {
+      await apiRequest(
+        `/api/resources/admin/${resource.id}`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      setResources((previous) =>
+        previous.filter((item) => item.id !== resource.id)
+      );
+
+      await removeResourceFile(resource.fileUrl);
+    } catch (error) {
+      console.error("Resource deletion error:", error);
+      setPageError(error.message);
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const handleDownload = (resource) => {
-    if (!resource.fileData) {
-      alert(
-        "This sample resource does not have an uploaded file. Edit it and upload the actual document."
-      );
+    if (!resource.fileUrl) {
+      setPageError("This resource does not have a file URL.");
       return;
     }
 
     const link = document.createElement("a");
 
-    link.href = resource.fileData;
-    link.download = resource.fileName;
+    link.href = resource.fileUrl;
+    link.download = resource.fileName || "resource";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
 
     document.body.appendChild(link);
     link.click();
@@ -684,8 +849,6 @@ export default function ResourcesManagement() {
 
   return (
     <div className="resources-management">
-      {/* PAGE HEADING */}
-
       <div className="resources-page-heading">
         <div>
           <span className="resources-eyebrow">
@@ -710,7 +873,19 @@ export default function ResourcesManagement() {
         </button>
       </div>
 
-      {/* STATISTICS */}
+      {pageError && (
+        <div className="resource-form-error">
+          {pageError}
+
+          <button
+            type="button"
+            onClick={() => setPageError("")}
+            aria-label="Dismiss error"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
       <div className="resources-stats-grid">
         <div className="resources-stat-card">
@@ -764,8 +939,6 @@ export default function ResourcesManagement() {
         </div>
       </div>
 
-      {/* RESOURCE TABLE */}
-
       <section className="resources-content-panel">
         <div className="resources-content-heading">
           <h2>All Resources</h2>
@@ -774,8 +947,6 @@ export default function ResourcesManagement() {
             {filteredResources.length} Resources
           </span>
         </div>
-
-        {/* SEARCH AND FILTERS */}
 
         <div className="resources-toolbar">
           <div className="resources-search">
@@ -815,12 +986,10 @@ export default function ResourcesManagement() {
             }
           >
             <option value="All">All Status</option>
-            <option value="Published">Published</option>
-            <option value="Draft">Draft</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
           </select>
         </div>
-
-        {/* TABLE */}
 
         <div className="resources-table-wrapper">
           <table className="resources-table">
@@ -836,7 +1005,34 @@ export default function ResourcesManagement() {
             </thead>
 
             <tbody>
-              {filteredResources.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="6">
+                    <div className="resources-empty-state">
+                      <BookOpen size={35} />
+                      <h3>Loading resources...</h3>
+                      <p>Please wait while we fetch your records.</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : pageError && resources.length === 0 ? (
+                <tr>
+                  <td colSpan="6">
+                    <div className="resources-empty-state">
+                      <BookOpen size={35} />
+                      <h3>Unable to load resources</h3>
+                      <p>{pageError}</p>
+
+                      <button
+                        type="button"
+                        onClick={loadResources}
+                      >
+                        Try Again
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredResources.length > 0 ? (
                 filteredResources.map((resource) => {
                   const FileIcon = getFileIcon(
                     resource.fileType
@@ -853,9 +1049,7 @@ export default function ResourcesManagement() {
                           <div>
                             <strong>{resource.title}</strong>
 
-                            <small>
-                              {resource.fileName}
-                            </small>
+                            <small>{resource.fileName}</small>
                           </div>
                         </div>
                       </td>
@@ -868,8 +1062,7 @@ export default function ResourcesManagement() {
 
                       <td>
                         <span className="resource-file-cell">
-                          {resource.fileType} ·{" "}
-                          {resource.fileSize}
+                          {resource.fileType} · {resource.fileSize}
                         </span>
                       </td>
 
@@ -883,12 +1076,12 @@ export default function ResourcesManagement() {
 
                       <td>
                         <span
-                          className={`resource-status ${
-                            resource.status.toLowerCase()
-                          }`}
+                          className={`resource-status ${resource.status}`}
                         >
                           <span className="resource-status-dot" />
-                          {resource.status}
+                          {resource.status === "published"
+                            ? "Published"
+                            : "Draft"}
                         </span>
                       </td>
 
@@ -920,8 +1113,9 @@ export default function ResourcesManagement() {
                             type="button"
                             className="resource-action-button delete"
                             title="Delete"
+                            disabled={deletingId === resource.id}
                             onClick={() =>
-                              handleDeleteResource(resource.id)
+                              handleDeleteResource(resource)
                             }
                           >
                             <Trash2 size={16} />
@@ -937,11 +1131,16 @@ export default function ResourcesManagement() {
                     <div className="resources-empty-state">
                       <BookOpen size={35} />
 
-                      <h3>No resources found</h3>
+                      <h3>
+                        {resources.length === 0
+                          ? "No resources yet"
+                          : "No resources found"}
+                      </h3>
 
                       <p>
-                        Try changing your search or filters,
-                        or add a new resource.
+                        {resources.length === 0
+                          ? "Add your first resource to get started."
+                          : "Try changing your search or filters."}
                       </p>
                     </div>
                   </td>

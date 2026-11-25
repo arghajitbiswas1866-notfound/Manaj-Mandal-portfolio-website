@@ -121,16 +121,16 @@ export default function AdminLayout() {
         <header className="admin-topbar">
           <div>
             <span className="admin-topbar-label">
-              APGTWA MANAGEMENT
+              MANAJ MANDAL MANAGEMENT
             </span>
             <h3>Administration Panel</h3>
           </div>
 
           <div className="admin-profile">
-            <div className="admin-profile-avatar">A</div>
+            <div className="admin-profile-avatar">M</div>
 
             <div>
-              <strong>Administrator</strong>
+              <strong>Manaj Mandal</strong>
               <span>Website Management</span>
             </div>
           </div>
