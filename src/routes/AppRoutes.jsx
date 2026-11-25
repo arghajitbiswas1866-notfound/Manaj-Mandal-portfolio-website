@@ -28,8 +28,8 @@ import NewsManagement from "../admin/pages/news/NewsManagement";
 import EventsManagement from "../admin/pages/events/EventsManagement";
 import ResourcesManagement from "../admin/pages/resources/ResourcesManagement";
 import GalleryManagement from "../admin/pages/gallery/GalleryManagement";
-import FacebookIntegration from "../admin/pages/facebook/FacebookIntegration";
 import SettingsPage from "../admin/pages/settings/Settings";
+import EnquiriesManagement from "../admin/pages/enquiries/EnquiriesManagement";
 
 // Loading screen
 function AuthLoading() {
@@ -152,7 +152,7 @@ export default function AppRoutes() {
         <Route path="events" element={<EventsManagement />} />
         <Route path="resources" element={<ResourcesManagement />} />
         <Route path="gallery" element={<GalleryManagement />} />
-        <Route path="facebook" element={<FacebookIntegration />} />
+        <Route path="enquiries" element={<EnquiriesManagement />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 

@@ -2,24 +2,8 @@
 import { useState } from "react";
 import "./Contact.css";
 
-const contactDetails = [
-  {
-    label: "Organisation",
-    value: "All Paschim Bengal Tea Workers' Welfare Association",
-  },
-  {
-    label: "Office",
-    value: "Official office address to be added",
-  },
-  {
-    label: "Email",
-    value: "Official email address to be added",
-  },
-  {
-    label: "Working Hours",
-    value: "Office timings to be announced",
-  },
-];
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 export default function Contact() {
   const [formData, setFormData] = useState({
@@ -29,46 +13,89 @@ export default function Contact() {
     message: "",
   });
 
+  const [loading, setLoading] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
+    setFormData((previous) => ({
+      ...previous,
       [e.target.name]: e.target.value,
-    });
+    }));
+
+    setSuccessMessage("");
+    setErrorMessage("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const whatsappMessage = `APGTWA Website Enquiry
+    setLoading(true);
+    setSuccessMessage("");
+    setErrorMessage("");
 
-Name: ${formData.name}
-Email: ${formData.email}
-Subject: ${formData.subject}
+    try {
+      const response = await fetch(`${API_URL}/api/contact/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+          subject: formData.subject.trim(),
+          message: formData.message.trim(),
+        }),
+      });
 
-Message:
-${formData.message}`;
+      const result = await response.json().catch(() => ({}));
 
-    const whatsappNumber = "91XXXXXXXXXX";
-    const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-      whatsappMessage
-    )}`;
+      if (!response.ok) {
+        throw new Error(
+          result.detail || "Unable to submit your enquiry. Please try again."
+        );
+      }
 
-    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      setSuccessMessage(
+        "Thank you! Your enquiry has been submitted successfully. We appreciate you contacting Manaj Mandal."
+      );
+
+      setFormData({
+        name: "",
+        email: "",
+        subject: "",
+        message: "",
+      });
+
+    } catch (error) {
+      setErrorMessage(
+        error.message ||
+        "Something went wrong. Please try again later."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <main className="contact-page">
+
+      {/* CONTACT HERO */}
+
       <section className="contact-hero">
         <div className="contact-container">
-          <span className="contact-eyebrow">WE ARE HERE TO HELP</span>
+          <span className="contact-eyebrow">
+            WE ARE HERE TO HELP
+          </span>
 
           <h1>
             Get in <span>Touch.</span>
           </h1>
 
           <p>
-            Have a question, suggestion or enquiry? Connect with the
-            All Paschim Bengal Tea Workers' Welfare Association.
+            Have a question, suggestion or enquiry?
+            Send us a message and we will get back to you.
           </p>
 
           <div className="contact-breadcrumb">
@@ -77,42 +104,70 @@ ${formData.message}`;
         </div>
       </section>
 
+      {/* CONTACT MAIN */}
+
       <section className="contact-main contact-container">
+
+        {/* INFORMATION SECTION */}
+
         <div className="contact-info">
-          <span className="contact-label">CONTACT INFORMATION</span>
+          <span className="contact-label">
+            CONTACT INFORMATION
+          </span>
+
           <h2>Let's start a conversation.</h2>
 
           <p className="contact-description">
-            We welcome enquiries and messages from tea workers,
-            members, supporters and other interested individuals.
+            Manaj Mandal welcomes enquiries, suggestions
+            and messages from members, visitors and
+            everyone interested in our activities.
           </p>
 
           <div className="contact-details">
-            {contactDetails.map((detail) => (
-              <div className="contact-detail" key={detail.label}>
-                <span>{detail.label}</span>
-                <p>{detail.value}</p>
-              </div>
-            ))}
-          </div>
+            <div className="contact-detail">
+              <span>Enquiries</span>
+              <p>
+                Submit your message using the contact form.
+              </p>
+            </div>
 
-          <div className="contact-whatsapp-note">
-            <span>WHATSAPP</span>
-            <p>
-              You can also send your enquiry through our official
-              WhatsApp messaging channel once the contact number
-              has been configured.
-            </p>
+            <div className="contact-detail">
+              <span>Response</span>
+              <p>
+                Your enquiry will be recorded and forwarded
+                to our official email notification system.
+              </p>
+            </div>
+
+            <div className="contact-detail">
+              <span>Privacy</span>
+              <p>
+                Your submitted information is handled
+                through our website enquiry system.
+              </p>
+            </div>
           </div>
         </div>
 
+        {/* CONTACT FORM */}
+
         <div className="contact-form-wrapper">
-          <span className="contact-label">SEND AN ENQUIRY</span>
+          <span className="contact-label">
+            SEND AN ENQUIRY
+          </span>
+
           <h2>Write to us</h2>
 
-          <form className="contact-form" onSubmit={handleSubmit}>
+          <form
+            className="contact-form"
+            onSubmit={handleSubmit}
+          >
+
             <div className="contact-field">
-              <label htmlFor="contact-name">Your name *</label>
+              <label htmlFor="contact-name">
+                Your name *
+              </label>
+
               <input
                 id="contact-name"
                 type="text"
@@ -120,12 +175,18 @@ ${formData.message}`;
                 value={formData.name}
                 onChange={handleChange}
                 placeholder="Enter your name"
+                maxLength={150}
+                autoComplete="name"
                 required
+                disabled={loading}
               />
             </div>
 
             <div className="contact-field">
-              <label htmlFor="contact-email">Email address *</label>
+              <label htmlFor="contact-email">
+                Email address *
+              </label>
+
               <input
                 id="contact-email"
                 type="email"
@@ -133,12 +194,18 @@ ${formData.message}`;
                 value={formData.email}
                 onChange={handleChange}
                 placeholder="Enter your email address"
+                maxLength={254}
+                autoComplete="email"
                 required
+                disabled={loading}
               />
             </div>
 
             <div className="contact-field">
-              <label htmlFor="contact-subject">Subject *</label>
+              <label htmlFor="contact-subject">
+                Subject *
+              </label>
+
               <input
                 id="contact-subject"
                 type="text"
@@ -146,12 +213,17 @@ ${formData.message}`;
                 value={formData.subject}
                 onChange={handleChange}
                 placeholder="What is your enquiry about?"
+                maxLength={200}
                 required
+                disabled={loading}
               />
             </div>
 
             <div className="contact-field">
-              <label htmlFor="contact-message">Your message *</label>
+              <label htmlFor="contact-message">
+                Your message *
+              </label>
+
               <textarea
                 id="contact-message"
                 name="message"
@@ -159,32 +231,69 @@ ${formData.message}`;
                 onChange={handleChange}
                 placeholder="Write your message here..."
                 rows="5"
+                maxLength={10000}
                 required
+                disabled={loading}
               />
             </div>
 
-            <button className="contact-submit" type="submit">
-              Send enquiry
-              <span>→</span>
+            {/* SUCCESS MESSAGE */}
+
+            {successMessage && (
+              <div
+                className="contact-success-message"
+                role="status"
+                aria-live="polite"
+              >
+                {successMessage}
+              </div>
+            )}
+
+            {/* ERROR MESSAGE */}
+
+            {errorMessage && (
+              <div
+                className="contact-error-message"
+                role="alert"
+              >
+                {errorMessage}
+              </div>
+            )}
+
+            <button
+              className="contact-submit"
+              type="submit"
+              disabled={loading}
+            >
+              {loading ? "Submitting..." : "Send enquiry"}
+
+              {!loading && <span>→</span>}
             </button>
 
             <p className="contact-form-note">
-              Your message will open in WhatsApp for you to review
-              and send. It is not submitted automatically.
+              Your enquiry will be securely submitted
+              through our website and forwarded to
+              our official notification system.
             </p>
+
           </form>
         </div>
+
       </section>
+
+      {/* BOTTOM SECTION */}
 
       <section className="contact-bottom">
         <div className="contact-container">
-          <h2>Stay connected with APGTWA.</h2>
+          <h2>Stay connected with Manaj Mandal.</h2>
+
           <p>
-            Follow the association's official channels for updates,
-            announcements and activities.
+            Stay informed about our latest news,
+            announcements, events and activities.
           </p>
         </div>
       </section>
+
     </main>
   );
 }

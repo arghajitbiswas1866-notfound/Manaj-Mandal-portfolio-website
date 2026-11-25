@@ -38,13 +38,23 @@ const navigationGroups = [
       },
     ],
   },
-  {
-    title: "INTEGRATIONS",
+  // {
+  //   title: "INTEGRATIONS",
+  //   items: [
+  //     {
+  //       name: "Facebook Integration",
+  //       path: "/admin/facebook",
+  //       icon: "f",
+  //     },
+  //   ],
+  // },
+    {
+    title: "COMMUNICATION",
     items: [
       {
-        name: "Facebook Integration",
-        path: "/admin/facebook",
-        icon: "f",
+        name: "Contact Enquiries",
+        path: "/admin/enquiries",
+        icon: "✉",
       },
     ],
   },

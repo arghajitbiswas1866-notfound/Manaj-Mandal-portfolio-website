@@ -6,6 +6,7 @@ from routers.news import router as news_router
 from routers.events import router as events_router
 from routers.resources import router as resources_router
 from routers.gallery import router as gallery_router
+from routers.contact import router as contact_router
 
 app = FastAPI(
     title="Manaj Mandal API",
@@ -25,7 +26,7 @@ app.include_router(news_router)
 app.include_router(events_router)
 app.include_router(resources_router)
 app.include_router(gallery_router)
-
+app.include_router(contact_router)
 
 @app.get("/")
 async def root():
