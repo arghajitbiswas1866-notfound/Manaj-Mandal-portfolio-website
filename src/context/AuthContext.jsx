@@ -1,14 +1,13 @@
 
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
 } from "react";
 
 import { supabase } from "../lib/supabaseClient";
+import { AuthContext } from "./AuthContextStore";
 
-const AuthContext = createContext(null);
+const ADMIN_USER_ID = import.meta.env.VITE_ADMIN_USER_ID;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -61,6 +60,12 @@ export function AuthProvider({ children }) {
         return;
       }
 
+      if (!ADMIN_USER_ID || user.id !== ADMIN_USER_ID) {
+        setProfile(null);
+        await supabase.auth.signOut();
+        return;
+      }
+
       const { data, error } = await supabase
         .from("profiles")
         .select("id, full_name, email")
@@ -99,6 +104,16 @@ export function AuthProvider({ children }) {
       });
 
     if (error) return { error };
+
+    if (!ADMIN_USER_ID || !data.user || data.user.id !== ADMIN_USER_ID) {
+      await supabase.auth.signOut();
+
+      return {
+        error: new Error(
+          "You are not authorized to access the Admin Panel."
+        ),
+      };
+    }
 
     const { data: admin, error: profileError } =
       await supabase
@@ -147,14 +162,3 @@ export function AuthProvider({ children }) {
   );
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error(
-      "useAuth must be used inside AuthProvider"
-    );
-  }
-
-  return context;
-}

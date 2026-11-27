@@ -11,11 +11,9 @@ import {
   X,
   ArrowLeft,
 } from "lucide-react";
+import { API_URL } from "../../../lib/api";
 import { supabase } from "../../../lib/supabaseClient";
 import "./EnquiriesManagement.css";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 export default function EnquiriesManagement() {
   const [enquiries, setEnquiries] = useState([]);
@@ -40,19 +38,57 @@ export default function EnquiriesManagement() {
     return session.access_token;
   };
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadEnquiries() {
+      try {
+        const token = await getToken();
+
+        const response = await fetch(`${API_URL}/api/contact/admin`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data.detail || "Unable to load enquiries.");
+        }
+
+        if (active) {
+          setEnquiries(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.message || "Something went wrong.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadEnquiries();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const fetchEnquiries = async () => {
+    setLoading(true);
+    setError("");
+
     try {
-      setLoading(true);
-      setError("");
-
       const token = await getToken();
-
       const response = await fetch(`${API_URL}/api/contact/admin`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
-
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
@@ -73,10 +109,6 @@ export default function EnquiriesManagement() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    fetchEnquiries();
-  }, []);
 
   const stats = useMemo(() => ({
     total: enquiries.length,

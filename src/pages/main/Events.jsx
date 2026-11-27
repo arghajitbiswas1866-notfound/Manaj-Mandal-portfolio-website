@@ -1,9 +1,7 @@
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { API_URL } from "../../lib/api";
 import "./Events.css";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const filters = ["All", "Upcoming", "Past"];
 
@@ -57,33 +55,41 @@ function Events() {
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const fetchEvents = async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch(`${API_URL}/api/events/`);
-
-      if (!response.ok) {
-        throw new Error("Unable to load events. Please try again.");
-      }
-
-      const data = await response.json();
-      setEvents(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error("Public events fetch error:", err);
-      setError(
-        err.message || "Something went wrong while loading events."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    fetchEvents();
-  }, []);
+    const controller = new AbortController();
+
+    async function loadEvents() {
+      try {
+        const response = await fetch(`${API_URL}/api/events/`, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Unable to load events. Please try again.");
+        }
+
+        const data = await response.json();
+        setEvents(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (err.name === "AbortError") return;
+
+        console.error("Public events fetch error:", err);
+        setError(
+          err.message || "Something went wrong while loading events."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadEvents();
+
+    return () => controller.abort();
+  }, [reloadKey]);
 
   const filteredEvents = useMemo(() => {
     return events.filter((event) => {
@@ -196,7 +202,10 @@ function Events() {
               <h3>Unable to load events</h3>
               <p>{error}</p>
 
-              <button type="button" onClick={fetchEvents}>
+              <button
+                type="button"
+                onClick={() => setReloadKey((key) => key + 1)}
+              >
                 Try Again
               </button>
             </div>

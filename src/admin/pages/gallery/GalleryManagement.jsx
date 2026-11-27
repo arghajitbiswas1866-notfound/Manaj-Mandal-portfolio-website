@@ -16,11 +16,9 @@ import {
   Save,
 } from "lucide-react";
 
+import { API_URL } from "../../../lib/api";
 import { supabase } from "../../../lib/supabaseClient";
 import "./GalleryManagement.css";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const BUCKET = "website-media";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -155,6 +153,7 @@ async function uploadGalleryImage(file) {
 
 function GalleryEditor({ image, onSave, onCancel }) {
   const fileInputRef = useRef(null);
+  const imagePreviewUrl = useRef(null);
   const [formData, setFormData] = useState({
     title: image?.title || "",
     description: image?.description || "",
@@ -170,14 +169,11 @@ function GalleryEditor({ image, onSave, onCancel }) {
   const [saving, setSaving] = useState(false);
   const [dragging, setDragging] = useState(false);
 
-  useEffect(() => {
-    if (!selectedFile) return;
-
-    const objectUrl = URL.createObjectURL(selectedFile);
-    setImagePreview(objectUrl);
-
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [selectedFile]);
+  useEffect(() => () => {
+    if (imagePreviewUrl.current) {
+      URL.revokeObjectURL(imagePreviewUrl.current);
+    }
+  }, []);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -204,6 +200,11 @@ function GalleryEditor({ image, onSave, onCancel }) {
     }
 
     setError("");
+    if (imagePreviewUrl.current) {
+      URL.revokeObjectURL(imagePreviewUrl.current);
+    }
+    imagePreviewUrl.current = URL.createObjectURL(file);
+    setImagePreview(imagePreviewUrl.current);
     setSelectedFile(file);
   };
 
@@ -212,6 +213,11 @@ function GalleryEditor({ image, onSave, onCancel }) {
   };
 
   const removeImage = () => {
+    if (imagePreviewUrl.current) {
+      URL.revokeObjectURL(imagePreviewUrl.current);
+      imagePreviewUrl.current = null;
+    }
+
     setSelectedFile(null);
     setImagePreview(image?.image_url || "");
 
@@ -540,13 +546,40 @@ export default function GalleryManagement() {
   const [editingImage, setEditingImage] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadGallery() {
+      try {
+        const data = await apiRequest("/api/gallery/admin");
+
+        if (active) {
+          setGallery(Array.isArray(data) ? data : []);
+        }
+      } catch (error) {
+        if (active) {
+          setPageError(error.message || "Unable to load gallery images.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadGallery();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadGallery = async () => {
     setLoading(true);
     setPageError("");
 
     try {
       const data = await apiRequest("/api/gallery/admin");
-
       setGallery(Array.isArray(data) ? data : []);
     } catch (error) {
       setPageError(error.message || "Unable to load gallery images.");
@@ -554,10 +587,6 @@ export default function GalleryManagement() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    loadGallery();
-  }, []);
 
   const filteredGallery = useMemo(() => {
     const search = searchTerm.toLowerCase();

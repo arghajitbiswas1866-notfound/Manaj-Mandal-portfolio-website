@@ -1,11 +1,10 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import "./NewsManagement.css";
 
+import { API_URL } from "../../../lib/api";
 import { supabase } from "../../../lib/supabaseClient";
 import NewsArticleForm from "./NewsArticleForm";
-
-const API_URL = "http://127.0.0.1:8000";
 
 export default function NewsManagement() {
   const [news, setNews] = useState([]);
@@ -24,7 +23,7 @@ export default function NewsManagement() {
   const [editingArticle, setEditingArticle] = useState(null);
 
   // Get administrator access token
-  const getAccessToken = async () => {
+  const getAccessToken = useCallback(async () => {
     const {
       data: { session },
       error,
@@ -37,14 +36,11 @@ export default function NewsManagement() {
     }
 
     return session.access_token;
-  };
+  }, []);
 
   // Fetch news from FastAPI
-  const fetchNews = async () => {
+  const fetchNews = useCallback(async () => {
     try {
-      setLoading(true);
-      setError("");
-
       const token = await getAccessToken();
 
       const response = await fetch(
@@ -72,12 +68,56 @@ export default function NewsManagement() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [getAccessToken]);
 
   // Load news when page opens
   useEffect(() => {
-    fetchNews();
-  }, []);
+    let active = true;
+    const controller = new AbortController();
+
+    async function loadNews() {
+      try {
+        const token = await getAccessToken();
+        const response = await fetch(
+          `${API_URL}/api/news/admin`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            signal: controller.signal,
+          }
+        );
+
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          throw new Error(
+            result.detail || "Unable to load news articles."
+          );
+        }
+
+        const data = await response.json();
+
+        if (active) {
+          setNews(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (active && err.name !== "AbortError") {
+          setError(err.message || "Something went wrong.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadNews();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [getAccessToken]);
 
   // Create or update an article
   const handleSaveNews = async (articleData) => {
@@ -117,6 +157,8 @@ export default function NewsManagement() {
       setEditingArticle(null);
 
       // Refresh articles and database statistics
+      setLoading(true);
+      setError("");
       await fetchNews();
     } catch (err) {
       setError(err.message || "Unable to save article.");

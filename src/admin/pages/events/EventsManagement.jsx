@@ -18,11 +18,9 @@ import {
   Users,
   ArrowLeft,
 } from "lucide-react";
+import { API_URL } from "../../../lib/api";
 import { supabase } from "../../../lib/supabaseClient";
 import "./EventsManagement.css";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const emptyEvent = {
   title: "",
@@ -782,9 +780,6 @@ export default function EventsManagement() {
 
   const fetchEvents = useCallback(async () => {
     try {
-      setLoading(true);
-      setFetchError("");
-
       const data = await apiRequest("/api/events/admin");
 
       setEvents(data.map(normalizeEvent));
@@ -797,8 +792,33 @@ export default function EventsManagement() {
   }, []);
 
   useEffect(() => {
-    fetchEvents();
-  }, [fetchEvents]);
+    let active = true;
+
+    async function loadInitialEvents() {
+      try {
+        const data = await apiRequest("/api/events/admin");
+
+        if (active) {
+          setEvents(data.map(normalizeEvent));
+        }
+      } catch (error) {
+        console.error("Events fetch error:", error);
+        if (active) {
+          setFetchError(error.message || "Unable to load events.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadInitialEvents();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const stats = useMemo(
     () => ({
@@ -878,6 +898,8 @@ export default function EventsManagement() {
     setEditorOpen(false);
     setEditingEvent(null);
 
+    setLoading(true);
+    setFetchError("");
     await fetchEvents();
   };
 
@@ -893,6 +915,8 @@ export default function EventsManagement() {
         method: "DELETE",
       });
 
+      setLoading(true);
+      setFetchError("");
       await fetchEvents();
     } catch (error) {
       console.error("Delete event error:", error);

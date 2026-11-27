@@ -6,7 +6,7 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/AuthContextStore";
 
 // Public website pages
 import Home from "../pages/main/Home";

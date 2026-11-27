@@ -67,6 +67,38 @@ const emptyDashboard = {
   gallery: [],
 };
 
+async function loadDashboardRecords() {
+  const [
+    newsResult,
+    eventsResult,
+    resourcesResult,
+    galleryResult,
+  ] = await Promise.all([
+    supabase.from("news").select("id, status, created_at"),
+    supabase.from("events").select("id, status, created_at, event_date"),
+    supabase.from("resources").select("id, status, created_at"),
+    supabase.from("gallery").select("id, status, created_at"),
+  ]);
+
+  const failedResult = [
+    newsResult,
+    eventsResult,
+    resourcesResult,
+    galleryResult,
+  ].find((result) => result.error);
+
+  if (failedResult) {
+    throw failedResult.error;
+  }
+
+  return {
+    news: newsResult.data || [],
+    events: eventsResult.data || [],
+    resources: resourcesResult.data || [],
+    gallery: galleryResult.data || [],
+  };
+}
+
 function StatCard({ title, value, subtitle, icon: Icon, tone }) {
   return (
     <article className="dashboard-stat-card">
@@ -410,7 +442,33 @@ export default function Dashboard() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetchDashboardData();
+    let active = true;
+
+    async function loadDashboardData() {
+      try {
+        const data = await loadDashboardRecords();
+
+        if (!active) return;
+
+        setRecords(data);
+      } catch (err) {
+        if (active) {
+          setError(
+            err.message || "Unable to load dashboard information."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadDashboardData();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const fetchDashboardData = async () => {
@@ -418,37 +476,7 @@ export default function Dashboard() {
     setError("");
 
     try {
-      const [
-        newsResult,
-        eventsResult,
-        resourcesResult,
-        galleryResult,
-      ] = await Promise.all([
-        supabase.from("news").select("id, status, created_at"),
-        supabase.from("events").select("id, status, created_at, event_date"),
-        supabase.from("resources").select("id, status, created_at"),
-        supabase.from("gallery").select("id, status, created_at"),
-      ]);
-
-      const results = [
-        newsResult,
-        eventsResult,
-        resourcesResult,
-        galleryResult,
-      ];
-
-      const failedResult = results.find((result) => result.error);
-
-      if (failedResult) {
-        throw failedResult.error;
-      }
-
-      setRecords({
-        news: newsResult.data || [],
-        events: eventsResult.data || [],
-        resources: resourcesResult.data || [],
-        gallery: galleryResult.data || [],
-      });
+      setRecords(await loadDashboardRecords());
     } catch (err) {
       setError(
         err.message || "Unable to load dashboard information."
@@ -506,11 +534,12 @@ export default function Dashboard() {
 
   const monthlyData = useMemo(() => {
     const months = [];
+    const currentDate = new Date();
 
     for (let offset = 11; offset >= 0; offset--) {
       const date = new Date(
-        now.getFullYear(),
-        now.getMonth() - offset,
+        currentDate.getFullYear(),
+        currentDate.getMonth() - offset,
         1
       );
 
@@ -543,9 +572,18 @@ export default function Dashboard() {
       });
     };
 
-    addRecords(publishedNews, "news");
-    addRecords(publishedEvents, "events");
-    addRecords(publishedGallery, "gallery");
+    addRecords(
+      records.news.filter((item) => item.status === "published"),
+      "news"
+    );
+    addRecords(
+      records.events.filter((item) => item.status === "published"),
+      "events"
+    );
+    addRecords(
+      records.gallery.filter((item) => item.status === "published"),
+      "gallery"
+    );
 
     return months;
   }, [records]);

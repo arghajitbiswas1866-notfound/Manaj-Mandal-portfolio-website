@@ -22,6 +22,19 @@ const EMPTY_FORM = {
   status: "draft",
 };
 
+function getInitialForm(initialData) {
+  if (!initialData) return EMPTY_FORM;
+
+  return {
+    title: initialData.title || "",
+    slug: initialData.slug || "",
+    excerpt: initialData.excerpt || "",
+    content: initialData.content || "",
+    category: initialData.category || "",
+    status: initialData.status || "draft",
+  };
+}
+
 export default function NewsArticleForm({
   onClose,
   onSubmit,
@@ -29,38 +42,19 @@ export default function NewsArticleForm({
   initialData = null,
 }) {
   const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
 
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => getInitialForm(initialData));
   const [imageFile, setImageFile] = useState(null);
-  const [preview, setPreview] = useState("");
+  const [preview, setPreview] = useState(
+    initialData?.cover_image_url || ""
+  );
   const [removeImage, setRemoveImage] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploading, setUploading] = useState(false);
 
   const isSaving = saving || uploading;
   const isEditing = Boolean(initialData);
-
-  useEffect(() => {
-    if (initialData) {
-      setForm({
-        title: initialData.title || "",
-        slug: initialData.slug || "",
-        excerpt: initialData.excerpt || "",
-        content: initialData.content || "",
-        category: initialData.category || "",
-        status: initialData.status || "draft",
-      });
-
-      setPreview(initialData.cover_image_url || "");
-    } else {
-      setForm(EMPTY_FORM);
-      setPreview("");
-    }
-
-    setImageFile(null);
-    setRemoveImage(false);
-    setUploadError("");
-  }, [initialData]);
 
   // Lock background scrolling and support Escape key.
   useEffect(() => {
@@ -81,15 +75,11 @@ export default function NewsArticleForm({
     };
   }, [isSaving, onClose]);
 
-  // Generate preview for a newly selected image.
-  useEffect(() => {
-    if (!imageFile) return;
-
-    const objectUrl = URL.createObjectURL(imageFile);
-    setPreview(objectUrl);
-
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [imageFile]);
+  useEffect(() => () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+  }, []);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -131,6 +121,11 @@ export default function NewsArticleForm({
       return;
     }
 
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+    previewUrlRef.current = URL.createObjectURL(file);
+    setPreview(previewUrlRef.current);
     setImageFile(file);
     setRemoveImage(false);
   };
@@ -201,6 +196,11 @@ export default function NewsArticleForm({
   };
 
   const removeSelectedImage = () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+
     setImageFile(null);
     setPreview("");
     setRemoveImage(true);

@@ -1,5 +1,9 @@
 
-from fastapi import APIRouter, HTTPException, Depends
+from collections import deque
+from threading import Lock
+from time import monotonic
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, EmailStr
 from typing import Literal
 
@@ -12,6 +16,43 @@ router = APIRouter(
     prefix="/api/contact",
     tags=["Contact Enquiries"]
 )
+
+CONTACT_RATE_LIMIT = 5
+CONTACT_RATE_WINDOW_SECONDS = 600
+_contact_attempts: dict[str, deque[float]] = {}
+_contact_attempts_lock = Lock()
+_next_cleanup = 0.0
+
+
+def _contact_rate_limit_delay(client_ip: str, now: float | None = None) -> int:
+    global _next_cleanup
+
+    current_time = monotonic() if now is None else now
+    window_start = current_time - CONTACT_RATE_WINDOW_SECONDS
+
+    with _contact_attempts_lock:
+        if current_time >= _next_cleanup:
+            expired_ips = [
+                ip
+                for ip, attempts in _contact_attempts.items()
+                if not attempts or attempts[-1] <= window_start
+            ]
+            for ip in expired_ips:
+                del _contact_attempts[ip]
+            _next_cleanup = current_time + CONTACT_RATE_WINDOW_SECONDS
+
+        attempts = _contact_attempts.setdefault(client_ip, deque())
+        while attempts and attempts[0] <= window_start:
+            attempts.popleft()
+
+        if len(attempts) >= CONTACT_RATE_LIMIT:
+            return max(
+                1,
+                int(CONTACT_RATE_WINDOW_SECONDS - (current_time - attempts[0])),
+            )
+
+        attempts.append(current_time)
+        return 0
 
 
 # =====================================
@@ -34,7 +75,16 @@ class ContactEnquiryUpdate(BaseModel):
 # =====================================
 
 @router.post("/")
-def submit_enquiry(enquiry: ContactEnquiryCreate):
+def submit_enquiry(enquiry: ContactEnquiryCreate, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    retry_after = _contact_rate_limit_delay(client_ip)
+    if retry_after:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many enquiries. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     try:
         data = {
             key: str(value).strip()

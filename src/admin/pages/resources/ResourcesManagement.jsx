@@ -1,5 +1,10 @@
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  createElement,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   FileText,
   FileSpreadsheet,
@@ -21,11 +26,9 @@ import {
   BookOpen,
 } from "lucide-react";
 
+import { API_URL } from "../../../lib/api";
 import { supabase } from "../../../lib/supabaseClient";
 import "./ResourcesManagement.css";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const BUCKET_NAME = "website-resources";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
@@ -330,7 +333,7 @@ function ResourceEditor({ resource, onSave, onCancel }) {
     }
   };
 
-  const PreviewIcon = getFileIcon(
+  const previewIcon = getFileIcon(
     selectedFile?.type || "PDF"
   );
 
@@ -498,7 +501,7 @@ function ResourceEditor({ resource, onSave, onCancel }) {
               {selectedFile && (
                 <div className="resource-selected-file">
                   <div className="resource-selected-file-icon">
-                    <PreviewIcon size={21} />
+                    {createElement(previewIcon, { size: 21 })}
                   </div>
 
                   <div className="resource-selected-file-info">
@@ -563,7 +566,7 @@ function ResourceEditor({ resource, onSave, onCancel }) {
               </span>
 
               <div className="resource-preview-file-icon">
-                <PreviewIcon size={30} />
+                {createElement(previewIcon, { size: 30 })}
               </div>
 
               <div className="resource-preview-details">
@@ -627,13 +630,43 @@ export default function ResourcesManagement() {
 
   const [deletingId, setDeletingId] = useState(null);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadResources() {
+      try {
+        const data = await apiRequest("/api/resources/admin");
+
+        if (active) {
+          setResources(
+            Array.isArray(data) ? data.map(mapResource) : []
+          );
+        }
+      } catch (error) {
+        console.error("Resources fetch error:", error);
+        if (active) {
+          setPageError(error.message);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadResources();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadResources = async () => {
     setLoading(true);
     setPageError("");
 
     try {
       const data = await apiRequest("/api/resources/admin");
-
       setResources(
         Array.isArray(data) ? data.map(mapResource) : []
       );
@@ -644,10 +677,6 @@ export default function ResourcesManagement() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    loadResources();
-  }, []);
 
   const filteredResources = useMemo(() => {
     return resources.filter((resource) => {

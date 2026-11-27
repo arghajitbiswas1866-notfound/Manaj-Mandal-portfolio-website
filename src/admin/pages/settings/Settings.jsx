@@ -30,40 +30,48 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
+    let active = true;
 
-  const fetchProfile = async () => {
-    setLoading(true);
-    setError("");
+    async function loadProfile() {
+      try {
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
 
-    try {
-      const {
-        data: { user },
-        error: authError,
-      } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        if (!user) throw new Error("Administrator authentication not found.");
 
-      if (authError) throw authError;
-      if (!user) throw new Error("Administrator authentication not found.");
+        const { data, error: profileError } = await supabase
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", user.id)
+          .single();
 
-      const { data, error: profileError } = await supabase
-        .from("profiles")
-        .select("full_name, email")
-        .eq("id", user.id)
-        .single();
+        if (profileError) throw profileError;
+        if (!active) return;
 
-      if (profileError) throw profileError;
-
-      setProfile({
-        full_name: data.full_name || "",
-        email: user.email || data.email || "",
-      });
-    } catch (err) {
-      setError(err.message || "Unable to load administrator profile.");
-    } finally {
-      setLoading(false);
+        setProfile({
+          full_name: data.full_name || "",
+          email: user.email || data.email || "",
+        });
+      } catch (err) {
+        if (active) {
+          setError(err.message || "Unable to load administrator profile.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
     }
-  };
+
+    loadProfile();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleProfileSave = async (event) => {
     event.preventDefault();

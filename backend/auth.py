@@ -1,4 +1,7 @@
 
+import os
+from uuid import UUID
+
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from supabase import create_client
@@ -17,6 +20,21 @@ def get_admin_client(
             detail="Authentication required."
         )
 
+    admin_user_id = os.getenv("ADMIN_USER_ID")
+    if not admin_user_id:
+        raise HTTPException(
+            status_code=503,
+            detail="Administrator authorization is not configured."
+        )
+
+    try:
+        admin_user_id = UUID(admin_user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=503,
+            detail="Administrator authorization is not configured."
+        )
+
     token = credentials.credentials
 
     try:
@@ -28,6 +46,20 @@ def get_admin_client(
             raise HTTPException(
                 status_code=401,
                 detail="Invalid authentication."
+            )
+
+        try:
+            authenticated_user_id = UUID(str(user_response.user.id))
+        except (AttributeError, TypeError, ValueError):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid authentication."
+            )
+
+        if authenticated_user_id != admin_user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Administrator access required."
             )
 
         # Forward the authenticated user's JWT so Supabase RLS
